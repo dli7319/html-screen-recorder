@@ -660,6 +660,52 @@ test('toggles the gallery between newest-first and oldest-first', async ({
   expect(await rowIds(page)).toEqual([...createdIds].reverse());
 });
 
+test('remembers the gallery filter and sort across a reload', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  // A clip and two stills, so the filter has something to hide.
+  await page.click('#shareBtn');
+  await page.click('#recordBtn');
+  await page.waitForTimeout(1500);
+  await page.click('#stopBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  await expect(rows).toHaveCount(1);
+  const clipId = (await rowIds(page))[0];
+  for (let i = 0; i < 2; i++) {
+    await page.waitForTimeout(25);
+    await page.click('#screenshotBtn');
+    await expect(rows).toHaveCount(2 + i);
+  }
+  const stillIds = (await rowIds(page)).filter((id) => id !== clipId);
+  expect(stillIds).toHaveLength(2);
+
+  // Pick a view: screenshots only, oldest first. The ids were captured in
+  // the default newest-first order, so the chosen order is their reverse.
+  await page.click('.filter-chip[data-filter="screenshot"]');
+  await expect(rows).toHaveCount(2);
+  await page.click('#sortTakesBtn');
+  await expect(page.locator('#sortTakesBtn')).toHaveText('Oldest first');
+  expect(await rowIds(page)).toEqual([...stillIds].reverse());
+
+  // A full reload comes back on that same view - chip pressed, rows in the
+  // chosen order - without re-picking either control. The takes themselves
+  // return through the IndexedDB cache, so this exercises the real restore.
+  await page.reload();
+  await expect(rows).toHaveCount(2);
+  expect(await rowIds(page)).toEqual([...stillIds].reverse());
+  await expect(
+    page.locator('.filter-chip[data-filter="screenshot"]')
+  ).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.filter-chip[data-filter="all"]')).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  );
+  await expect(page.locator('#sortTakesBtn')).toHaveText('Oldest first');
+});
+
 test('the preview frame hugs the shared surface instead of letterboxing', async ({
   page,
 }) => {

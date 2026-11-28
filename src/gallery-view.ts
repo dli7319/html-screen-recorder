@@ -1,6 +1,13 @@
 import { Take, TakeStore, type TakeKind } from './takes';
 import { TAKE_TTL_MS } from './take-cache';
 import {
+  getGalleryFilter,
+  getGallerySort,
+  setGalleryFilter,
+  setGallerySort,
+  type GalleryFilter,
+} from './preferences';
+import {
   formatBytes,
   formatDuration,
   formatExpiry,
@@ -37,8 +44,9 @@ export class GalleryView {
   private clearTimer: number | undefined;
   private readonly clearLabel = 'Clear';
   /** Which kinds the list shows. A view over the store, not a change to it, so
-   *  "Download all" and "Clear" still act on the whole gallery. */
-  private filter: 'all' | 'recording' | 'screenshot' = 'all';
+   *  "Download all" and "Clear" still act on the whole gallery. Restored from
+   *  the user's last visit in bind(); only explicit picks are ever stored. */
+  private filter: GalleryFilter = 'all';
   /** The row `reveal()` is pointing at, highlighted until the timer drops it.
    *  Kept as state rather than a one-off class because the rows are rebuilt on
    *  every render - a thumbnail landing a beat after the reveal would otherwise
@@ -96,6 +104,12 @@ export class GalleryView {
     // ticks only rewrite span text, never the rows themselves.
     this.expiryTimer = window.setInterval(() => this.refreshExpiries(), 60_000);
 
+    // Restore the view the user last chose - filter chip and sort order. The
+    // markup ships with the defaults pressed, so the controls are rewritten
+    // from the restored state before the first render.
+    this.filter = getGalleryFilter();
+    this.sortAsc = getGallerySort() === 'oldest';
+    this.syncViewControls();
     this.render();
   }
 
@@ -185,10 +199,13 @@ export class GalleryView {
   /** Set the list filter from a chip's `data-filter`, then re-render. */
   private onFilterClick = (e: Event) => {
     const btn = e.currentTarget as HTMLElement;
-    const kind = btn.dataset.filter as
-      'all' | 'recording' | 'screenshot' | undefined;
+    const kind = btn.dataset.filter as GalleryFilter | undefined;
     if (!kind) return;
     this.setFilter(kind);
+    // The store of record is the click, not setFilter(): reveal() widens the
+    // filter as a courtesy to show a hidden row, and that must not overwrite
+    // the filter the user actually picked.
+    setGalleryFilter(kind);
   };
 
   /**
@@ -216,19 +233,33 @@ export class GalleryView {
   }
 
   /** Switch the view to one kind of take and move the pressed chip with it. */
-  private setFilter(kind: 'all' | 'recording' | 'screenshot') {
+  private setFilter(kind: GalleryFilter) {
     this.filter = kind;
+    this.syncViewControls();
+    this.render();
+  }
+
+  /**
+   * Write the filter chips and the sort label to match the current view.
+   *
+   * The markup ships with the defaults pressed and labelled, so any other
+   * state - a restored preference, a sort toggle - has to be written back
+   * onto the controls. One place, so the chip move and the label swap can
+   * never disagree with the state they describe.
+   */
+  private syncViewControls() {
     for (const b of this.filterBtns) {
-      const active = b.dataset.filter === kind;
+      const active = b.dataset.filter === this.filter;
       b.classList.toggle('is-active', active);
       b.setAttribute('aria-pressed', String(active));
     }
-    this.render();
+    this.sortBtn.textContent = this.sortAsc ? 'Oldest first' : 'Newest first';
   }
 
   private onSortToggle = () => {
     this.sortAsc = !this.sortAsc;
-    this.sortBtn.textContent = this.sortAsc ? 'Oldest first' : 'Newest first';
+    setGallerySort(this.sortAsc ? 'oldest' : 'newest');
+    this.syncViewControls();
     this.render();
   };
 

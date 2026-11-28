@@ -49,6 +49,9 @@ function render() {
 }
 
 beforeEach(() => {
+  // The gallery restores its filter and sort from localStorage, so tests must
+  // start from an empty store like a fresh visitor would.
+  localStorage.clear();
   vi.stubGlobal('URL', {
     ...URL,
     createObjectURL: vi.fn(() => `blob:test/${Math.random()}`),
@@ -993,6 +996,68 @@ describe('GalleryView filter and sort', () => {
     expect(rows()[0].textContent).toContain('late.webm');
     expect($('sortTakesBtn').textContent).toContain('Newest');
   });
+
+  it('restores the filter and sort the user last chose', () => {
+    localStorage.setItem('html-screen-recorder:galleryFilter', 'screenshot');
+    localStorage.setItem('html-screen-recorder:gallerySort', 'oldest');
+    render();
+    store.add({
+      kind: 'recording',
+      blob: new Blob(['a']),
+      filename: 'clip.webm',
+      formatName: 'VP9',
+      createdAt: 1000,
+    });
+    store.add({
+      kind: 'screenshot',
+      blob: new Blob(['b']),
+      filename: 'early.png',
+      formatName: 'PNG',
+      createdAt: 2000,
+    });
+    store.add({
+      kind: 'screenshot',
+      blob: new Blob(['c']),
+      filename: 'late.png',
+      formatName: 'PNG',
+      createdAt: 3000,
+    });
+
+    // The screenshots chip is pressed and only its rows show, oldest first.
+    expect(rows().length).toBe(2);
+    expect(rows()[0].textContent).toContain('early.png');
+    expect($('sortTakesBtn').textContent).toContain('Oldest');
+    expect(
+      document
+        .querySelector('.filter-chip[data-filter="screenshot"]')
+        ?.getAttribute('aria-pressed')
+    ).toBe('true');
+    expect(
+      document
+        .querySelector('.filter-chip[data-filter="all"]')
+        ?.getAttribute('aria-pressed')
+    ).toBe('false');
+  });
+
+  it('stores the filter and sort as the user picks them', () => {
+    render();
+    store.add({
+      kind: 'recording',
+      blob: new Blob(['a']),
+      filename: 'one.webm',
+      formatName: 'VP9',
+    });
+
+    clickFilter('recording');
+    expect(localStorage.getItem('html-screen-recorder:galleryFilter')).toBe(
+      'recording'
+    );
+
+    ($('sortTakesBtn') as HTMLButtonElement).click();
+    expect(localStorage.getItem('html-screen-recorder:gallerySort')).toBe(
+      'oldest'
+    );
+  });
 });
 
 describe('GalleryView preview follows the visible rows', () => {
@@ -1154,6 +1219,26 @@ describe('GalleryView reveal', () => {
 
     expect(freshRow()).toBeUndefined();
     expect(scrolled.length).toBe(0);
+  });
+
+  it('leaves the stored filter alone when it widens the view', () => {
+    render();
+    const clip = addTake('recording', 'one.webm');
+    addTake('screenshot', 'two.png');
+    document
+      .querySelector<HTMLButtonElement>(
+        '.filter-chip[data-filter="screenshot"]'
+      )
+      ?.click();
+
+    // The widening is a courtesy to show the take, not a user choice: the
+    // filter they picked must still be the one restored on the next visit.
+    view.reveal(clip.id);
+
+    expect(rows().map((r) => r.dataset.takeId)).toContain(clip.id);
+    expect(localStorage.getItem('html-screen-recorder:galleryFilter')).toBe(
+      'screenshot'
+    );
   });
 
   it('drops the highlight after a beat, never stranding it', () => {
