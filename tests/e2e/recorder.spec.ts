@@ -1059,7 +1059,7 @@ test('pausing freezes the clock and the saved take leaves the paused time out', 
   const clip = page.locator('#previewMedia video');
   await expect(clip).toBeVisible();
   const duration = await clip.evaluate(
-    (v) =>
+    (v: HTMLVideoElement) =>
       new Promise<number>((resolve) => {
         if (Number.isFinite(v.duration)) resolve(v.duration);
         else
