@@ -169,4 +169,36 @@ describe('markup contract', () => {
       'the chevrons must fade at the ends, not vanish'
     ).toBe(true);
   });
+
+  it('keeps the preview chrome readable over bright media', () => {
+    // The close button and the prev/next chevrons float over the viewer, and
+    // at narrow and short viewports the media (capped at 92vw) runs right
+    // under them. Their chip used to be 8% white under a 90% white glyph -
+    // over a white screenshot the whole 44px button measured pure white: a
+    // navigation control that was simply not there. The chip now carries its
+    // own dark backing, and this pins it, so a revert to a translucent light
+    // chip fails here instead of disappearing on somebody's phone.
+    //
+    // Comments are stripped first for the same reason as the rules above: the
+    // prose discusses the fix by name.
+    const styles = readFileSync(join(ROOT, 'dist', 'styles.css'), 'utf8');
+    const stylesCode = styles
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|\s)\/\/.*$/gm, '$1');
+    for (const [name, sel] of [
+      ['close button', '\\.preview-close'],
+      ['chevrons', '\\.preview-nav'],
+    ] as const) {
+      const body = new RegExp(`${sel}\\s*\\{([^}]*)\\}`).exec(stylesCode)?.[1];
+      expect(body, `styles.css must define a ${sel} rule`).toBeTruthy();
+      expect(
+        /background\s*:\s*rgba\(\s*24,\s*25,\s*28/.test(body ?? ''),
+        `the preview ${name} must carry its own dark backing`
+      ).toBe(true);
+      expect(
+        /box-shadow/.test(body ?? ''),
+        `the preview ${name} must keep its hairline so the chip reads as a control`
+      ).toBe(true);
+    }
+  });
 });
