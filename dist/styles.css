@@ -1687,16 +1687,25 @@ kbd {
     right: 20px;
     width: 44px;
     height: 44px;
-    background: rgba(255, 255, 255, 0.08);
+    /* The chrome floats over the viewer, not only its scrim: the media caps at
+       92vw (see the width cap on .preview-media video), so at narrow and short
+       viewports it runs under these buttons - and a white glyph on 8% white
+       over a bright frame is invisible (the whole 44px button area measured
+       pure white over a white screenshot). The chip carries its own dark
+       backing and hairline so the fixed light ink keeps contrast over any
+       frame; the ink is not a theme token because the viewer is dark in both
+       themes. */
+    background: rgba(24, 25, 28, 0.72);
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.14),
+        0 2px 10px rgba(0, 0, 0, 0.35);
     pointer-events: auto;
-    /* The chrome floats over the dark viewer scrim in both themes, so it is
-       fixed light ink rather than a theme token. */
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.92);
 }
 
 .preview-close:hover:not([disabled]) {
-    background: rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.9);
+    background: rgba(24, 25, 28, 0.88);
+    color: rgba(255, 255, 255, 0.92);
 }
 
 .preview-stage {
@@ -1789,18 +1798,22 @@ kbd {
     border-radius: var(--radius-control);
 }
 
-/* Prev/next chevrons, lightbox-style at the sides of the viewer. They float over
-   the dark scrim like the close button. Hidden entirely for a single take, and
-   faded at the ends of the list. */
+/* Prev/next chevrons, lightbox-style at the sides of the viewer. Same dark
+   chip as the close button - at narrow viewports the media runs beneath them
+   too, and a faint light chip disappears over bright frames. Hidden entirely
+   for a single take, and faded at the ends of the list. */
 .preview-nav {
     position: absolute;
     top: 50%;
     transform: translateY(-50%);
     width: 44px;
     height: 44px;
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(24, 25, 28, 0.72);
+    box-shadow:
+        0 0 0 1px rgba(255, 255, 255, 0.14),
+        0 2px 10px rgba(0, 0, 0, 0.35);
     pointer-events: auto;
-    color: rgba(255, 255, 255, 0.9);
+    color: rgba(255, 255, 255, 0.92);
 }
 
 .preview-nav--prev {
@@ -1812,8 +1825,8 @@ kbd {
 }
 
 .preview-nav:hover:not([disabled]) {
-    background: rgba(255, 255, 255, 0.12);
-    color: rgba(255, 255, 255, 0.9);
+    background: rgba(24, 25, 28, 0.88);
+    color: rgba(255, 255, 255, 0.92);
 }
 
 .preview-nav[disabled] {
