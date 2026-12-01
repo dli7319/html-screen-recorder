@@ -11,6 +11,8 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..', 'dist');
+// playwright.config.ts passes an explicit ephemeral PORT for each test run;
+// the 4317 fallback is only for running this server by hand.
 const port = Number(process.env.PORT || 4317);
 
 const TYPES = {
