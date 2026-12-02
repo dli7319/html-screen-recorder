@@ -37,9 +37,19 @@
 export interface ToastAction {
   label: string;
   onClick: () => void;
+  /**
+   * Called when the offer disappears WITHOUT being acted on - the toast timed
+   * out, was hidden, or another message replaced it. This is the one signal a
+   * caller gets that its reversal (e.g. an Undo) can no longer happen, so
+   * anything held only for the sake of that Undo can be let go here. Never
+   * fires when the action button was clicked: the click consumed the offer.
+   */
+  onDrop?: () => void;
 }
 
 let timer: number | undefined;
+/** The un-actioned offer waiting to be dropped, if any. */
+let pendingDrop: (() => void) | null = null;
 /** When the armed timer would fire, if it were not being held. */
 let deadline = 0;
 /** Time left at the moment the countdown was held. */
@@ -158,11 +168,24 @@ window.addEventListener('pointerdown', recordPointer);
 window.addEventListener('pointerup', recordPointer);
 
 /**
+ * Fire the pending offer's `onDrop` exactly once, now that it can no longer
+ * be acted on. Called when a toast is replaced or dismissed un-actioned.
+ */
+function flushDrop(): void {
+  const drop = pendingDrop;
+  pendingDrop = null;
+  drop?.();
+}
+
+/**
  * Show `message` bottom-centre, replacing any current one. With `action`, an
  * Undo-style button rides along and the toast lingers a little longer so it can
  * actually be reached.
  */
 export function showToast(message: string, action?: ToastAction): void {
+  // Whatever was on screen is gone now: if its action was never clicked, its
+  // offer is dropped before the new toast takes over the button.
+  flushDrop();
   const host = document.getElementById('toastHost');
   const text = document.getElementById('toastText');
   const btn = document.getElementById(
@@ -177,9 +200,14 @@ export function showToast(message: string, action?: ToastAction): void {
       btn.textContent = action.label;
       btn.classList.remove('hidden');
       btn.onclick = () => {
-        action.onClick();
+        // The click consumes the offer: onDrop must not fire for it. Dismiss
+        // before the callback so a toast the callback raises is not the one
+        // torn down (and its offer not dropped) by this hide.
+        pendingDrop = null;
         hideToast();
+        action.onClick();
       };
+      pendingDrop = action.onDrop ?? null;
     } else {
       btn.classList.add('hidden');
       btn.onclick = null;
@@ -203,6 +231,9 @@ export function hideToast(): void {
   timer = undefined;
   held = false;
   remaining = 0;
+  // The offer is gone un-actioned: give the caller its onDrop. A clicked
+  // action has already cleared the pending drop and never reaches this.
+  flushDrop();
   unwatch();
   const host = document.getElementById('toastHost');
   host?.classList.remove('is-visible');

@@ -113,9 +113,10 @@ export class TakeStore {
    * re-issued while a take - live, or removed with its Undo still pending -
    * can come back under it: undoing a removal must find the exact name still
    * waiting, so a remove -> capture -> undo race cannot put two same-named
-   * takes back on the shelf. The one release is rename(): once a take has
+   * takes back on the shelf. The releases are rename() - once a take has
    * stopped wearing a name for good, nothing can return under it and the name
-   * is free to be typed again.
+   * is free to be typed again - and releaseName(), which hands back the name
+   * of a removed take the moment its Undo offer is dropped for good.
    */
   private claimedNames = new Set<string>();
 
@@ -213,9 +214,10 @@ export class TakeStore {
 
     // The name it stops wearing goes back on the shelf when no other take
     // wears it, so renaming away and back again does not suffix a take with
-    // its own abandoned name. Names held by a removed take are never handed
-    // back: remove() keeps them claimed so an Undo can still find its exact
-    // name waiting.
+    // its own abandoned name. Names held by a removed take stay claimed here
+    // just the same: remove() keeps them held so an Undo can still find its
+    // exact name waiting, and only the Undo offer dropping releases them (see
+    // releaseName).
     const wornByAnother = this.takes.some(
       (other) => other.id !== id && other.filename === take.filename
     );
@@ -230,6 +232,21 @@ export class TakeStore {
     this.cache?.put(TakeStore.toRecord(updated)).catch(warnCacheFailure);
     this.emit();
     return applied;
+  }
+
+  /**
+   * Hand back a removed take's name now that its Undo offer is gone for good.
+   *
+   * remove() keeps the name claimed so an undo can still put the take back
+   * exactly as it was, but that hold only needs to last as long as the Undo
+   * can still be clicked - once the offer is dropped, nothing can come back
+   * under the name and holding it forever would suffix every later rename
+   * onto a name that is actually free. A name a live take wears is never
+   * released; so called with a name nothing holds, this is a no-op.
+   */
+  releaseName(filename: string): void {
+    const worn = this.takes.some((take) => take.filename === filename);
+    if (!worn) this.claimedNames.delete(filename);
   }
 
   private nextId(): string {
@@ -280,7 +297,9 @@ export class TakeStore {
   }
 
   /** Remove one take and release its blob URLs. Returns what was removed (blobs
-   *  intact, object URLs revoked) so a caller can undo the removal. */
+   *  intact, object URLs revoked) so a caller can undo the removal. The take's
+   *  filename stays claimed while that undo is still offered - see
+   *  releaseName() for when it is handed back. */
   remove(id: string): TakeRecord | undefined {
     const index = this.takes.findIndex((take) => take.id === id);
     if (index === -1) return undefined;

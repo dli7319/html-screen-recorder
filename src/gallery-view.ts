@@ -176,6 +176,9 @@ export class GalleryView {
       // Put every take back where it was - same ids, timestamps and order - so
       // the restore is exact rather than a fresh re-add with today's date.
       onClick: () => removed.forEach((r, i) => this.store.reinsert(r, i)),
+      // No undo is possible any more: hand every name back so a later rename
+      // is not suffixed onto a name that is actually free.
+      onDrop: () => removed.forEach((r) => this.store.releaseName(r.filename)),
     });
   };
 
@@ -459,6 +462,11 @@ export class GalleryView {
         label: 'Undo',
         onClick: () => {
           if (record) this.store.reinsert(record, idx < 0 ? 0 : idx);
+        },
+        // The undo is gone for good: give the name back so it is not held
+        // against a take that can never return under it.
+        onDrop: () => {
+          if (record) this.store.releaseName(record.filename);
         },
       });
     });

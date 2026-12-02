@@ -116,14 +116,63 @@ describe('TakeStore.add', () => {
   });
 
   it('does not re-issue the name of a removed take', () => {
-    // A name is held for the session so a later undo can put the take back
-    // exactly as it was; the newcomer gets the suffix instead.
+    // A name is held while the Undo offer can still put the take back exactly
+    // as it was; the newcomer gets the suffix instead. (Once the offer is
+    // gone for good, releaseName hands the name back - see its own tests.)
     const store = new TakeStore();
     const gone = store.add({ ...take(), filename: 'shot.png' });
     store.remove(gone.id);
 
     expect(store.add({ ...take(), filename: 'shot.png' }).filename).toBe(
       'shot-2.png'
+    );
+  });
+});
+
+describe('TakeStore.releaseName', () => {
+  it('hands the name back to a later rename, unsuffixed', () => {
+    // The visible symptom this fixes: with the name still held, renaming
+    // another take to the freed name came back as "shot-2" even though
+    // "shot" belonged to nobody.
+    const store = new TakeStore();
+    const gone = store.add({ ...take(), filename: 'shot.png' });
+    const other = store.add({ ...take(), filename: 'clip.webm' });
+    store.remove(gone.id);
+
+    store.releaseName(gone.filename);
+
+    expect(store.rename(other.id, 'shot.png')).toBe('shot.png');
+  });
+
+  it('hands the name back to a later add', () => {
+    const store = new TakeStore();
+    const gone = store.add({ ...take(), filename: 'shot.png' });
+    store.remove(gone.id);
+
+    store.releaseName(gone.filename);
+
+    expect(store.add({ ...take(), filename: 'shot.png' }).filename).toBe(
+      'shot.png'
+    );
+  });
+
+  it('never frees a name a live take is wearing', () => {
+    const store = new TakeStore();
+    store.add({ ...take(), filename: 'shot.png' });
+
+    store.releaseName('shot.png');
+
+    expect(store.add({ ...take(), filename: 'shot.png' }).filename).toBe(
+      'shot-2.png'
+    );
+  });
+
+  it('is a no-op for a name nothing holds', () => {
+    const store = new TakeStore();
+
+    expect(() => store.releaseName('ghost.png')).not.toThrow();
+    expect(store.add({ ...take(), filename: 'ghost.png' }).filename).toBe(
+      'ghost.png'
     );
   });
 });
