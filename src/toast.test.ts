@@ -161,6 +161,74 @@ describe('showToast action', () => {
   });
 });
 
+describe('showToast action onDrop', () => {
+  it('fires when the toast expires un-actioned', () => {
+    const onDrop = vi.fn();
+    showToast('Removed clip.webm', {
+      label: 'Undo',
+      onClick: () => {},
+      onDrop,
+    });
+
+    vi.advanceTimersByTime(5200);
+    expect(onDrop).toHaveBeenCalledOnce();
+  });
+
+  it('fires when another message replaces the offer', () => {
+    const onDrop = vi.fn();
+    showToast('Removed clip.webm', {
+      label: 'Undo',
+      onClick: () => {},
+      onDrop,
+    });
+
+    showToast('Downloaded 2 takes');
+    expect(onDrop).toHaveBeenCalledOnce();
+  });
+
+  it('never fires when the action is clicked', () => {
+    // The click consumed the offer - there is nothing left to drop.
+    const onClick = vi.fn();
+    const onDrop = vi.fn();
+    showToast('Removed clip.webm', { label: 'Undo', onClick, onDrop });
+
+    action().click();
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(onDrop).not.toHaveBeenCalled();
+  });
+
+  it('fires only once however the offer is dropped', () => {
+    const onDrop = vi.fn();
+    showToast('Removed clip.webm', {
+      label: 'Undo',
+      onClick: () => {},
+      onDrop,
+    });
+
+    hideToast();
+    hideToast();
+    showToast('Downloaded 2 takes');
+    expect(onDrop).toHaveBeenCalledOnce();
+  });
+
+  it('a clicked offer does not leave a drop behind for the next toast', () => {
+    const firstDrop = vi.fn();
+    const secondDrop = vi.fn();
+    showToast('first', { label: 'Undo', onClick: () => {}, onDrop: firstDrop });
+    action().click();
+
+    showToast('second', {
+      label: 'Undo',
+      onClick: () => {},
+      onDrop: secondDrop,
+    });
+    hideToast();
+
+    expect(firstDrop).not.toHaveBeenCalled();
+    expect(secondDrop).toHaveBeenCalledOnce();
+  });
+});
+
 describe('toast hold', () => {
   it('holds the countdown while the pointer is over the pill', () => {
     stubHostRect();

@@ -450,6 +450,11 @@ export class TakePreview {
       onClick: () => {
         if (record) this.store.reinsert(record, storeIdx < 0 ? 0 : storeIdx);
       },
+      // The undo is gone for good: give the name back so it is not held
+      // against a take that can never return under it.
+      onDrop: () => {
+        if (record) this.store.releaseName(record.filename);
+      },
     });
     // Step to whatever now sits at the removed position (or the new last one),
     // or close if that was the only take left in view.

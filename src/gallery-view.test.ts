@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GalleryView, downloadAll } from './gallery-view';
 import { TakeStore } from './takes';
 import { TAKE_TTL_MS } from './take-cache';
+import { hideToast } from './toast';
 
 const GALLERY_MARKUP = `
   <main>
@@ -778,6 +779,17 @@ describe('GalleryView undo', () => {
     remove.click();
   }
 
+  /** Click Remove on the one row whose text names `filename`. */
+  function clickRemoveFor(filename: string) {
+    const row = [
+      ...$('takeList').querySelectorAll<HTMLElement>('[data-take-id]'),
+    ].find((r) => r.textContent?.includes(filename)) as HTMLElement;
+    const remove = [...row.querySelectorAll('button')].find(
+      (b) => b.textContent.trim() === 'Remove'
+    ) as HTMLButtonElement;
+    remove.click();
+  }
+
   it('Undo puts a removed take back', () => {
     render();
     addRecording('one.webm');
@@ -819,6 +831,37 @@ describe('GalleryView undo', () => {
     clear.click();
     clear.click();
     expect($('toastAction').textContent).toBe('Undo');
+  });
+
+  it('frees the removed name once the Undo offer is gone', () => {
+    render();
+    addRecording('one.webm');
+    const two = addRecording('two.webm');
+    clickRemoveFor('one.webm');
+
+    // While the Undo is still offered the name stays held: the exact take
+    // can still come back under it, so a rename lands on a suffix.
+    expect(store.rename(two.id, 'one.webm')).toBe('one-2.webm');
+
+    hideToast(); // the offer expired without being used
+
+    // With no way back for "one.webm", the name is free again and a rename
+    // onto it takes it whole - no suffix for a name nobody wears.
+    expect(store.rename(two.id, 'one.webm')).toBe('one.webm');
+  });
+
+  it('frees every name once a Clear undo is gone', () => {
+    render();
+    addRecording('one.webm');
+    addRecording('two.webm');
+    const clear = $('clearTakesBtn') as HTMLButtonElement;
+    clear.click(); // arm
+    clear.click(); // clear
+
+    hideToast(); // the offer expired without being used
+
+    expect(addRecording('one.webm').filename).toBe('one.webm');
+    expect(addRecording('two.webm').filename).toBe('two.webm');
   });
 });
 
