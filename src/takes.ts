@@ -37,6 +37,16 @@ export interface Take {
    *  remove -> undo round-trip) cannot resurrect the wait; a later attempt
    *  that does produce a still clears it. */
   readonly thumbnailUnavailable?: boolean;
+  /**
+   * Set when the take could not be written to the on-device cache - a full
+   * quota, a private window with storage blocked. The take itself is fine
+   * (listed, playable, downloadable); it just will not survive a reload. The
+   * gallery trades the row's "Expires in ..." label for that warning, because
+   * a retention promise the cache cannot keep is a lie. Session-only, like the
+   * URL fields: stripped from cache records (see toRecord), so a take that DID
+   * land in the cache can never come back wearing it.
+   */
+  readonly cacheFailed?: boolean;
 }
 
 export interface TakeInput {
@@ -54,7 +64,7 @@ export interface TakeInput {
  * restore. The thumbnail blob itself survives - it is the picture, not a
  * reference to one.
  */
-export type TakeRecord = Omit<Take, 'url' | 'thumbnailUrl'>;
+export type TakeRecord = Omit<Take, 'url' | 'thumbnailUrl' | 'cacheFailed'>;
 
 /**
  * The slice of persistence the store needs. An interface rather than a direct
@@ -73,7 +83,8 @@ export interface TakePersistence {
  * A cache that is full, disabled (some private windows), or simply slow must
  * never break a capture: the take is still made, still listed, still
  * downloadable - it just will not survive a refresh. So writes are fire and
- * forget, and only the failure is reported.
+ * forget. Failures are reported twice: to the console here, and to the user
+ * for the writes that can lose a take outright (see writeThrough).
  */
 function warnCacheFailure(err: unknown): void {
   console.warn('Take cache write failed:', err);
@@ -106,7 +117,16 @@ export class TakeStore {
     .toString(36)
     .slice(2, 6)}`;
 
-  constructor(private cache?: TakePersistence) {}
+  constructor(
+    private cache?: TakePersistence,
+    /**
+     * Told when a take could not be cached and is now marked `cacheFailed` -
+     * the app's cue to say so on screen (the row label alone sits below the
+     * fold on a short viewport). Never called for a stale-update failure
+     * (rename, thumbnail), which leaves the take cached under its old shape.
+     */
+    private onCacheFailed?: (take: Take) => void
+  ) {}
 
   /**
    * Every filename the store has issued this session. A name is never
@@ -141,18 +161,58 @@ export class TakeStore {
 
     // Newest first: a take you just made is the one you want to reach for.
     this.takes.unshift(take);
-    this.cache?.put(TakeStore.toRecord(take)).catch(warnCacheFailure);
+    this.writeThrough(take, true);
     this.emit();
     return take;
   }
 
   /**
+   * Write a take's record to the cache and settle its `cacheFailed` mark from
+   * the outcome. Fire and forget, like every write here - a slow cache must
+   * never block a capture.
+   *
+   * `firstWrite` says whether this is the write that first places the take in
+   * the cache (add, reinsert). Only those can lose a take outright: when one
+   * is refused the take is marked and the app is told, because the gallery
+   * must stop promising "Expires in 30 days" for a take the cache never took.
+   * A refused rename or thumbnail update only leaves the cached row stale -
+   * the take survives the reload under its old shape - so those warn to the
+   * console and leave the mark alone. Any success clears the mark: the take
+   * is in the cache now, whatever an earlier write did.
+   */
+  private writeThrough(take: Take, firstWrite: boolean): void {
+    this.cache?.put(TakeStore.toRecord(take)).then(
+      () => this.markCacheFailed(take.id, false),
+      (err: unknown) => {
+        warnCacheFailure(err);
+        if (firstWrite) this.markCacheFailed(take.id, true);
+      }
+    );
+  }
+
+  /** Set or clear a take's `cacheFailed` mark, telling the app when it is set. */
+  private markCacheFailed(id: string, failed: boolean): void {
+    const take = this.takes.find((candidate) => candidate.id === id);
+    if (!take || Boolean(take.cacheFailed) === failed) return;
+    const marked: Take = { ...take, cacheFailed: failed };
+    this.takes[this.takes.indexOf(take)] = marked;
+    this.emit();
+    if (failed) this.onCacheFailed?.(marked);
+  }
+
+  /**
    * The take as stored: blob-backed facts only. Both URL fields name memory
-   * in this tab and are rebuilt on restore, so they are stripped here - the
-   * one place that happens.
+   * in this tab and are rebuilt on restore, and `cacheFailed` is the state of
+   * THIS session's write - all three are stripped here, the one place that
+   * happens.
    */
   private static toRecord(take: Take): TakeRecord {
-    const { url: _url, thumbnailUrl: _thumbUrl, ...record } = take;
+    const {
+      url: _url,
+      thumbnailUrl: _thumbUrl,
+      cacheFailed: _cacheFailed,
+      ...record
+    } = take;
     return record;
   }
 
@@ -174,7 +234,7 @@ export class TakeStore {
     if (!thumbnail) {
       const givenUp: Take = { ...take, thumbnailUnavailable: true };
       this.takes[this.takes.indexOf(take)] = givenUp;
-      this.cache?.put(TakeStore.toRecord(givenUp)).catch(warnCacheFailure);
+      this.writeThrough(givenUp, false);
       this.emit();
       return true;
     }
@@ -190,7 +250,7 @@ export class TakeStore {
     };
     this.takes[this.takes.indexOf(take)] = updated;
 
-    this.cache?.put(TakeStore.toRecord(updated)).catch(warnCacheFailure);
+    this.writeThrough(updated, false);
     this.emit();
     return true;
   }
@@ -229,7 +289,7 @@ export class TakeStore {
     const updated: Take = { ...take, filename: applied };
     this.takes[this.takes.indexOf(take)] = updated;
 
-    this.cache?.put(TakeStore.toRecord(updated)).catch(warnCacheFailure);
+    this.writeThrough(updated, false);
     this.emit();
     return applied;
   }
@@ -342,7 +402,7 @@ export class TakeStore {
         : undefined,
     };
     this.takes.splice(index, 0, take);
-    this.cache?.put(TakeStore.toRecord(take)).catch(warnCacheFailure);
+    this.writeThrough(take, true);
     this.emit();
     return take;
   }

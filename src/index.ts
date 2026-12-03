@@ -25,8 +25,10 @@ import { HelpSheet } from './help-sheet';
 const ui = new UIManager();
 const settings = new SettingsPanel();
 // Takes are cached so a refresh does not lose them; the store writes through
-// to IndexedDB on every add/remove/clear and restores on load.
-const takes = new TakeStore(new TakeCache());
+// to IndexedDB on every add/remove/clear and restores on load. A write the
+// cache refuses comes back here so the loss is said out loud, not just
+// labelled on a row below the fold.
+const takes = new TakeStore(new TakeCache(), announceNotCached);
 // The gallery mounts on an explicit id, not a tag name. It used to use
 // `document.querySelector('main')`, which meant a layout rewrite that dropped
 // the <main> element killed the whole boot silently - the page rendered and
@@ -232,6 +234,11 @@ function cancelCountdown() {
   activeCountdown?.cancel();
 }
 
+/** Long names get the same shortening everywhere a take is named in a toast. */
+function shortName(filename: string): string {
+  return filename.length > 32 ? `${filename.slice(0, 31)}…` : filename;
+}
+
 /**
  * Confirm a take landed and offer the jump to it.
  *
@@ -243,14 +250,24 @@ function cancelCountdown() {
  * removal confirmations shorten them.
  */
 function announceSaved(take: Take): void {
-  const name =
-    take.filename.length > 32
-      ? `${take.filename.slice(0, 31)}…`
-      : take.filename;
-  showToast(`Saved ${name} to Takes`, {
+  showToast(`Saved ${shortName(take.filename)} to Takes`, {
     label: 'View',
     onClick: () => gallery.reveal(take.id),
   });
+}
+
+/**
+ * Say when a take could not be written to the on-device cache.
+ *
+ * The take itself is fine - listed, playable, downloadable - but it will be
+ * gone on the next reload, and the only other trace of that is the row's
+ * warning label. So this rides the toast the capture already earned, with the
+ * bad news rather than silence.
+ */
+function announceNotCached(take: Take): void {
+  showToast(
+    `Could not cache ${shortName(take.filename)}. It won't survive a reload.`
+  );
 }
 
 /**
