@@ -411,6 +411,112 @@ describe('TakeStore caching', () => {
     warn.mockRestore();
   });
 
+  it('marks a take the cache refuses as one that will not survive a reload', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = new FakeCache();
+    cache.put.mockRejectedValue(new Error('quota'));
+    const store = new TakeStore(cache);
+
+    const added = store.add(take());
+
+    await vi.waitFor(() => {
+      expect(store.list()[0].cacheFailed).toBe(true);
+    });
+    // The mark is about the cache only - the take itself is untouched.
+    expect(store.list()[0].id).toBe(added.id);
+    expect(store.count()).toBe(1);
+    warn.mockRestore();
+  });
+
+  it('tells the app when a take could not be cached', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = new FakeCache();
+    cache.put.mockRejectedValue(new Error('quota'));
+    const onCacheFailed = vi.fn();
+    const store = new TakeStore(cache, onCacheFailed);
+
+    store.add(take());
+
+    await vi.waitFor(() => {
+      expect(onCacheFailed).toHaveBeenCalledTimes(1);
+    });
+    expect(onCacheFailed.mock.calls[0][0].cacheFailed).toBe(true);
+    warn.mockRestore();
+  });
+
+  it('drops the mark once a later write lands', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = new FakeCache();
+    cache.put.mockRejectedValueOnce(new Error('quota'));
+    const store = new TakeStore(cache);
+    store.add(take());
+    await vi.waitFor(() => expect(store.list()[0].cacheFailed).toBe(true));
+
+    // The rename's write-through gets through: the take is cached after all,
+    // and the row may go back to counting down to its expiry.
+    store.rename(store.list()[0].id, 'better.webm');
+
+    await vi.waitFor(() => {
+      expect(store.list()[0].cacheFailed).toBeFalsy();
+    });
+    expect(store.list()[0].filename).toBe('better.webm');
+    warn.mockRestore();
+  });
+
+  it('marks a put-back the cache refuses too', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = new FakeCache();
+    const store = new TakeStore(cache);
+    const added = store.add(take());
+    await vi.waitFor(() => expect(cache.put).toHaveBeenCalledTimes(1));
+    const record = store.remove(added.id) as TakeRecord;
+
+    // The Undo put-back is a first write again - it can lose the take again.
+    cache.put.mockRejectedValue(new Error('quota'));
+    store.reinsert(record);
+
+    await vi.waitFor(() => {
+      expect(store.list()[0].cacheFailed).toBe(true);
+    });
+    warn.mockRestore();
+  });
+
+  it('leaves a cached take unmarked when only a later update write fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = new FakeCache();
+    const store = new TakeStore(cache);
+    store.add(take());
+    await vi.waitFor(() => expect(cache.put).toHaveBeenCalledTimes(1));
+
+    cache.put.mockRejectedValueOnce(new Error('quota'));
+    store.rename(store.list()[0].id, 'better.webm');
+
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    // The take IS in the cache, under its old name - a stale update is not a
+    // lost take, so the row keeps its expiry label.
+    expect(store.list()[0].cacheFailed).toBeFalsy();
+    warn.mockRestore();
+  });
+
+  it('never writes the cache-failure mark into a cache record', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = new FakeCache();
+    cache.put.mockRejectedValueOnce(new Error('quota'));
+    const store = new TakeStore(cache);
+    store.add(take());
+    await vi.waitFor(() => expect(store.list()[0].cacheFailed).toBe(true));
+
+    // A later write that lands must not carry the stale mark into the cache -
+    // it would come back on the next load wearing a warning for a take that
+    // did survive.
+    store.setThumbnail(store.list()[0].id, new Blob(['still']));
+    await vi.waitFor(() => expect(cache.put).toHaveBeenCalledTimes(2));
+
+    const record = cache.put.mock.calls[1][0] as TakeRecord;
+    expect('cacheFailed' in record).toBe(false);
+    warn.mockRestore();
+  });
+
   it('restores cached takes newest first', async () => {
     const cache = new FakeCache();
     const store = new TakeStore(cache);

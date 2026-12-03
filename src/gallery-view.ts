@@ -422,15 +422,23 @@ export class GalleryView {
     // this take was made. The hook is data-*, not a class, so refreshExpiries()
     // can re-time the labels in place - rebuilding the rows every tick would
     // yank focus and hover out from under anyone reading the list. The label
-    // states the cache's policy; if a cache write failed (private window,
-    // quota) the take simply won't survive a refresh, and this doesn't track
-    // that per take.
+    // states the cache's policy; a take the cache refused (private window,
+    // quota) wears the honest warning instead - it will NOT outlive a reload,
+    // and a retention promise it cannot keep is a lie.
     const expires = document.createElement('span');
     expires.className = 'text-xs shrink-0 take-expiry';
-    expires.dataset.expiresAt = String(take.createdAt + TAKE_TTL_MS);
-    const remaining = take.createdAt + TAKE_TTL_MS - Date.now();
-    expires.textContent = formatExpiry(remaining);
-    this.setExpiryTone(expires, remaining);
+    if (take.cacheFailed) {
+      // No data-expires-at: there is no retention window to count down, and
+      // refreshExpiries() must leave this label alone.
+      expires.textContent = "Won't survive a reload";
+      expires.title = 'The on-device cache would not take this take';
+      expires.classList.add('is-urgent');
+    } else {
+      expires.dataset.expiresAt = String(take.createdAt + TAKE_TTL_MS);
+      const remaining = take.createdAt + TAKE_TTL_MS - Date.now();
+      expires.textContent = formatExpiry(remaining);
+      this.setExpiryTone(expires, remaining);
+    }
 
     detail.append(name, meta);
 

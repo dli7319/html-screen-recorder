@@ -946,6 +946,36 @@ test('a removal the user keeps is gone for good after a reload', async ({
   expect(await rowIds(page)).toEqual([shown[1]]);
 });
 
+test('says when a take cannot be cached instead of promising it survives', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  // A full quota or a window with storage blocked: reads work, every cache
+  // write is refused.
+  await page.addInitScript(() => {
+    IDBObjectStore.prototype.put = function put(): IDBRequest<IDBValidKey> {
+      throw new DOMException('simulated quota', 'QuotaExceededError');
+    };
+  });
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#screenshotBtn');
+  const row = page.locator('#takeList [data-take-id]');
+  await expect(row).toHaveCount(1);
+
+  // The row drops the retention promise it cannot keep...
+  await expect(row.locator('.take-expiry')).toHaveText(
+    "Won't survive a reload"
+  );
+  // ...and the toast says so out loud, because the row sits below the fold.
+  await expect(page.locator('#toastText')).toContainText('Could not cache');
+
+  // Honest all the way through: nothing comes back on a reload.
+  await page.reload();
+  await expect(page.locator('#takeList [data-take-id]')).toHaveCount(0);
+});
+
 test('undo after removing from the preview dialog is reachable by keyboard', async ({
   page,
 }) => {

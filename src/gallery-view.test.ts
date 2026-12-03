@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GalleryView, downloadAll } from './gallery-view';
-import { TakeStore } from './takes';
+import { TakePersistence, TakeStore } from './takes';
 import { TAKE_TTL_MS } from './take-cache';
 import { hideToast } from './toast';
 
@@ -41,9 +41,9 @@ const GALLERY_MARKUP = `
 let store: TakeStore;
 let view: GalleryView;
 
-function render() {
+function render(cache?: TakePersistence) {
   document.body.innerHTML = GALLERY_MARKUP;
-  store = new TakeStore();
+  store = new TakeStore(cache);
   view = new GalleryView(document.querySelector('main') as HTMLElement, store);
   view.bind();
   return { root: document.querySelector('main') as HTMLElement };
@@ -759,6 +759,71 @@ describe('GalleryView expiry tone', () => {
     expect(
       [...actions.querySelectorAll('button')].map((b) => b.textContent.trim())
     ).toEqual(['Download', 'Remove']);
+  });
+});
+
+describe('GalleryView with a take the cache refused', () => {
+  /** A cache that refuses every write, like a full quota or a blocked window. */
+  function refusingCache(): TakePersistence {
+    return {
+      put: vi.fn(() => Promise.reject(new Error('quota'))),
+      delete: vi.fn(() => Promise.resolve()),
+      clear: vi.fn(() => Promise.resolve()),
+      load: vi.fn(() => Promise.resolve([])),
+    };
+  }
+
+  it('warns the row will not survive a reload instead of counting down', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(refusingCache());
+    store.add({
+      kind: 'screenshot',
+      blob: new Blob(['b']),
+      filename: 'two.png',
+      formatName: 'PNG',
+    });
+
+    await vi.waitFor(() => {
+      expect($('takeList').textContent).toContain("Won't survive a reload");
+    });
+    // The label swaps its meaning, so it must not keep the expiry machinery:
+    // no countdown to re-time, and the urgency of a take about to be lost.
+    const label = $('takeList').querySelector('.take-expiry') as HTMLElement;
+    expect(label.hasAttribute('data-expires-at')).toBe(false);
+    expect(label.classList.contains('is-urgent')).toBe(true);
+    warn.mockRestore();
+  });
+
+  it('goes back to counting down once a later write lands', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // The cache refuses the first write only - a quota that was just freed.
+    let writes = 0;
+    const cache: TakePersistence = {
+      put: vi.fn(() =>
+        ++writes === 1 ? Promise.reject(new Error('quota')) : Promise.resolve()
+      ),
+      delete: vi.fn(() => Promise.resolve()),
+      clear: vi.fn(() => Promise.resolve()),
+      load: vi.fn(() => Promise.resolve([])),
+    };
+    render(cache);
+    store.add({
+      kind: 'screenshot',
+      blob: new Blob(['b']),
+      filename: 'two.png',
+      formatName: 'PNG',
+    });
+    await vi.waitFor(() => {
+      expect($('takeList').textContent).toContain("Won't survive a reload");
+    });
+
+    // The rename's write-through succeeds, so the take IS cached now.
+    store.rename(store.list()[0].id, 'better.png');
+
+    await vi.waitFor(() => {
+      expect($('takeList').textContent).toContain('Expires in');
+    });
+    warn.mockRestore();
   });
 });
 
