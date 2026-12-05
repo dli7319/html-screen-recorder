@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Dialog, type Page } from '@playwright/test';
 
 /**
  * End-to-end flows in a real browser.
@@ -1400,4 +1400,80 @@ test('a toast under a parked pointer holds its offer instead of expiring', async
   await expect(page.locator('#toastHost')).not.toHaveClass(/is-visible/, {
     timeout: 6000,
   });
+});
+
+/**
+ * Attempt a reload and report the leave-site prompts it raised, in order.
+ *
+ * The prompt only exists in a real browser: Chromium raises `beforeunload` -
+ * and only once the page has seen real user input - exactly when a handler
+ * cancels the event. Dismissing the prompt cancels the navigation, so the
+ * page survives to keep being tested; the ERR_ABORTED rejection a dismissed
+ * attempt leaves behind is the point, not a failure. A guard-silent attempt
+ * navigates for real and reports no prompts.
+ */
+async function attemptReload(page: Page): Promise<string[]> {
+  const seen: string[] = [];
+  const onDialog = (dialog: Dialog) => {
+    seen.push(dialog.type());
+    void dialog.dismiss().catch(() => {});
+  };
+  page.on('dialog', onDialog);
+  try {
+    await page.goto('/');
+  } catch {
+    // The dismissed prompt cancelled the navigation; staying put is the point.
+  }
+  page.off('dialog', onDialog);
+  return seen;
+}
+
+test('warns before a reload destroys a recording, then goes quiet once the take is saved', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#recordBtn');
+  await page.waitForTimeout(1200);
+
+  // Mid-take the clip lives only in this tab - a reload would destroy it -
+  // so the guard must raise the leave-site prompt. This is the wiring the
+  // jsdom tests cannot reach: the built app's real capture-in-flight state
+  // feeding a real browser dialog.
+  expect(await attemptReload(page)).toEqual(['beforeunload']);
+
+  // Dismissing the prompt kept the page - and the take - alive.
+  await expect(page.locator('#statusText')).toHaveText('Recording...');
+
+  await page.click('#stopBtn');
+  await expect(page.locator('#takeList [data-take-id]')).toHaveCount(1);
+
+  // The take is saved now, and the guard must never nag about a gallery of
+  // already-saved takes: no prompt, and the reload really happens.
+  await page.waitForTimeout(300);
+  expect(await attemptReload(page)).toEqual([]);
+  await expect(page.locator('#takeList [data-take-id]')).toHaveCount(1);
+});
+
+test('a paused recording still guards the reload', async ({ page }) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#recordBtn');
+  await page.waitForTimeout(1200);
+  await page.click('#pauseBtn');
+  await expect(page.locator('#statusText')).toHaveText('Paused');
+
+  // Paused is still mid-take - no clip has landed yet - so the prompt stands.
+  expect(await attemptReload(page)).toEqual(['beforeunload']);
+
+  // The aborted navigation left the paused take intact: stopping still saves
+  // it, and once it has landed reloading is free again.
+  await expect(page.locator('#statusText')).toHaveText('Paused');
+  await page.click('#stopBtn');
+  await expect(page.locator('#takeList [data-take-id]')).toHaveCount(1);
+  expect(await attemptReload(page)).toEqual([]);
 });
