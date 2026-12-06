@@ -27,20 +27,15 @@ jobs:
       - name: 📦 Install Dependencies
         run: npm ci
 
-      - name: 🎨 Check Formatting
-        run: npm run format:check
-
-      - name: 🔍 Lint
-        run: npm run lint
-
-      - name: 🔎 Typecheck
-        run: npm run typecheck
-
-      - name: 🧪 Test
-        run: npm test
-
-      - name: 🛠️ Build
-        run: npm run build
+      # The whole presubmit gate in one command - the same one developers run
+      # locally (`npm run verify`). Keeping CI on the script instead of
+      # restating the steps means the gate cannot drift: a check added to the
+      # script runs in CI, and a check missing from the script is missing
+      # everywhere on purpose. Order matches the historical step order
+      # (format -> lint -> typecheck -> test -> build) so failures land in the
+      # same place in the log.
+      - name: ✅ Verify (format, lint, typecheck, test, build)
+        run: npm run verify
 
   e2e:
     runs-on: ubuntu-latest
