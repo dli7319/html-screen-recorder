@@ -170,6 +170,33 @@ describe('markup contract', () => {
     ).toBe(true);
   });
 
+  it('gives every form control an accessible name', () => {
+    // The five settings switches (Record on share, Crop to a region, and the
+    // three mic-processing toggles) rendered their visible text in plain
+    // <div>s next to an unnamed checkbox: a screen reader announced "checkbox,
+    // checked" with nothing to say what it switches. A control's name must
+    // come from a <label for=…>, an aria-label, or aria-labelledby - never
+    // from a sibling that looks like a label to a sighted reader.
+    //
+    // The check is every id-carrying input/select/textarea in the markup, not
+    // a hand-picked list: the next unnamed control added must fail here too.
+    const unnamed: string[] = [];
+    for (const m of html.matchAll(
+      /<(input|select|textarea)\b[^>]*\bid="([^"]+)"[^>]*>/g
+    )) {
+      const [tag, id] = [m[0], m[2]];
+      const named =
+        new RegExp(`<label\\b[^>]*\\bfor="${id}"`).test(html) ||
+        /aria-label="/.test(tag) ||
+        /aria-labelledby="/.test(tag);
+      if (!named) unnamed.push(`#${id}`);
+    }
+    expect(
+      unnamed,
+      'form controls with no label/aria-label are silent to screen readers'
+    ).toEqual([]);
+  });
+
   it('keeps the preview chrome readable over bright media', () => {
     // The close button and the prev/next chevrons float over the viewer, and
     // at narrow and short viewports the media (capped at 92vw) runs right
