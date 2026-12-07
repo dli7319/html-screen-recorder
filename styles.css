@@ -2140,6 +2140,10 @@ kbd {
 }
 
 .toggle-row .lab {
+    /* The name is a real <label for=…> now (see the markup contract test):
+       a label is inline by default, and the stacked lab/sub rows must keep the
+       two-line layout the divs gave them. */
+    display: block;
     font-size: 13px;
     font-weight: 500;
     color: var(--ink);
