@@ -17,6 +17,7 @@ const GALLERY_MARKUP = `
         <button type="button" class="filter-chip" data-filter="recording"><span class="chip-count"></span></button>
         <button type="button" class="filter-chip" data-filter="screenshot"><span class="chip-count"></span></button>
       </div>
+      <input id="takeSearch" type="search" />
       <button id="sortTakesBtn" type="button">Newest first</button>
     </div>
     <div id="previewScrim"></div>
@@ -1165,6 +1166,109 @@ describe('GalleryView filter and sort', () => {
     expect(localStorage.getItem('html-screen-recorder:gallerySort')).toBe(
       'oldest'
     );
+  });
+});
+
+describe('GalleryView search', () => {
+  function rows(): HTMLElement[] {
+    return [...$('takeList').querySelectorAll<HTMLElement>('[data-take-id]')];
+  }
+  /** Type into the search box the way the user does: set the value, fire input. */
+  function type(query: string) {
+    const input = $('takeSearch') as HTMLInputElement;
+    input.value = query;
+    input.dispatchEvent(new Event('input'));
+  }
+  function add(kind: 'recording' | 'screenshot', filename: string) {
+    return store.add({
+      kind,
+      blob: new Blob([filename]),
+      filename,
+      formatName: kind === 'recording' ? 'VP9' : 'PNG',
+    });
+  }
+
+  beforeEach(() => {
+    // jsdom has no layout, so the reveal jump needs the same stub the reveal
+    // suite installs - without it reveal() throws on scrollIntoView.
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      configurable: true,
+      writable: true,
+      value() {},
+    });
+  });
+
+  it('narrows the rows to filename matches, case-insensitively', () => {
+    render();
+    add('recording', 'demo-take.webm');
+    add('screenshot', 'Other.PNG');
+    add('screenshot', 'third.png');
+
+    type('demo');
+    expect(rows().length).toBe(1);
+    expect(rows()[0].textContent).toContain('demo-take.webm');
+
+    // Matching is case-blind on both sides: capitals in the name find it too.
+    type('OTHER');
+    expect(rows().length).toBe(1);
+    expect(rows()[0].textContent).toContain('Other.PNG');
+
+    type('');
+    expect(rows().length).toBe(3);
+  });
+
+  it('stacks with the kind filter instead of replacing it', () => {
+    render();
+    add('recording', 'one.webm');
+    add('recording', 'two.webm');
+    add('screenshot', 'three.png');
+
+    document
+      .querySelector<HTMLButtonElement>('.filter-chip[data-filter="recording"]')
+      ?.click();
+    type('two');
+
+    expect(rows().length).toBe(1);
+    expect(rows()[0].textContent).toContain('two.webm');
+
+    // The chip counts keep describing the whole gallery, query or not.
+    expect(
+      document.querySelector(
+        '.filter-chip[data-filter="screenshot"] .chip-count'
+      )?.textContent
+    ).toBe('1');
+  });
+
+  it('counts only the matches and names the query when none match', () => {
+    render();
+    add('recording', 'one.webm');
+    add('screenshot', 'two.png');
+
+    type('two');
+    expect($('takeCount').textContent).toBe('1 · 7 B');
+
+    type('zzz');
+    expect(rows().length).toBe(0);
+    expect($('takesEmpty').classList.contains('hidden')).toBe(false);
+    // The dead end names the query, so a typo is visible at a glance.
+    expect($('takesEmpty').textContent).toContain('"zzz"');
+    // The bulk actions act on the whole gallery, so they stay enabled.
+    expect(($('downloadAllBtn') as HTMLButtonElement).disabled).toBe(false);
+    expect(($('clearTakesBtn') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('reveal() clears a query that would hide the row it jumps to', () => {
+    render();
+    const hidden = add('recording', 'one.webm');
+    add('screenshot', 'two.png');
+    type('two');
+    expect(rows().length).toBe(1);
+
+    view.reveal(hidden.id);
+
+    expect(rows().length).toBe(2);
+    expect(rows().some((r) => r.textContent?.includes('one.webm'))).toBe(true);
+    expect(($('takeSearch') as HTMLInputElement).value).toBe('');
   });
 });
 

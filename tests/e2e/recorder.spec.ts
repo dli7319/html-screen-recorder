@@ -624,6 +624,40 @@ test('filters the gallery down to one kind of take', async ({ page }) => {
   );
 });
 
+test('search narrows the gallery to matching filenames', async ({ page }) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#recordBtn');
+  await page.waitForTimeout(1500);
+  await page.click('#stopBtn');
+  await page.click('#screenshotBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  await expect(rows).toHaveCount(2);
+
+  // Filenames are timestamp stamps, so one row's whole name is a query only
+  // that row can match.
+  const firstId = (await rowIds(page))[0];
+  const firstName = (
+    (await rows.first().locator('p').first().textContent()) ?? ''
+  ).trim();
+  expect(firstName).not.toBe('');
+
+  await page.fill('#takeSearch', firstName);
+  await expect(rows).toHaveCount(1);
+  expect(await rowIds(page)).toEqual([firstId]);
+
+  // No name matches: the list empties and the message names the query.
+  await page.fill('#takeSearch', 'no-such-take');
+  await expect(rows).toHaveCount(0);
+  await expect(page.locator('#takesEmpty')).toContainText('no-such-take');
+
+  // Clearing the search brings every row back.
+  await page.fill('#takeSearch', '');
+  await expect(rows).toHaveCount(2);
+});
+
 test('toggles the gallery between newest-first and oldest-first', async ({
   page,
 }) => {
