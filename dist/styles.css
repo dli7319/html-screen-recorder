@@ -647,6 +647,7 @@ kbd {
 .settings-chip:focus-visible,
 .take-thumb:focus-visible,
 .filter-chip:focus-visible,
+.takes-search:focus-visible,
 .sort-btn:focus-visible,
 .preview-ghost:focus-visible,
 .preview-nav:focus-visible,
@@ -1273,8 +1274,30 @@ kbd {
     display: none;
 }
 
-.sort-btn {
+/* The name search, sitting in the same toolbar row as the chips it narrows.
+   Same height, type and pill as the chips so the row reads as one control
+   strip - but a sunken field, not a raised pill, because it holds text the
+   user typed. The auto margin parks it (with the sort toggle beside it) on
+   the row's right; it shrinks before it could push the toggle off the row. */
+.takes-search {
+    flex: 0 1 220px;
+    min-width: 96px;
     margin-left: auto;
+    height: 28px;
+    padding: 0 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface-sunken);
+    font: 400 12px var(--font);
+    color: var(--ink);
+}
+
+.takes-search::placeholder {
+    color: var(--ink-muted);
+    opacity: 1;
+}
+
+.sort-btn {
     border: 1px solid var(--border);
     background: transparent;
     border-radius: var(--radius-pill);

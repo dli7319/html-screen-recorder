@@ -57,6 +57,12 @@ export class GalleryView {
   private sortAsc = false;
   private filterBtns: HTMLElement[];
   private sortBtn: HTMLElement;
+  /** The name search. Session-only: a search box that reopens on a later visit
+   *  wearing last week's text is a trap, not a memory, so the query is never
+   *  persisted (unlike the filter and sort, which are picked views). */
+  private search: HTMLInputElement;
+  /** The current name query, trimmed and matched case-insensitively. */
+  private query = '';
   /** The one preview dialog rows open into. Lives at document level - the
    *  markup sits beside the settings drawer, not inside the gallery. */
   private preview: TakePreview;
@@ -74,8 +80,10 @@ export class GalleryView {
       ...this.root.querySelectorAll<HTMLElement>('.filter-chip'),
     ];
     this.sortBtn = this.require('#sortTakesBtn');
-    // The preview pages through what is on screen - same filter, same sort -
-    // so arrow keys and the counter follow the rows the user is looking at.
+    this.search = this.require('#takeSearch') as HTMLInputElement;
+    // The preview pages through what is on screen - same filter, same search,
+    // same sort - so arrow keys and the counter follow the rows the user is
+    // looking at.
     this.preview = new TakePreview(document, store, () => this.visibleTakes());
   }
 
@@ -96,6 +104,7 @@ export class GalleryView {
       btn.addEventListener('click', this.onFilterClick);
     }
     this.sortBtn.addEventListener('click', this.onSortToggle);
+    this.search.addEventListener('input', this.onSearchInput);
     this.preview.bind();
 
     // Expiry labels are the one piece of row text that goes stale on its own:
@@ -122,6 +131,7 @@ export class GalleryView {
       btn.removeEventListener('click', this.onFilterClick);
     }
     this.sortBtn.removeEventListener('click', this.onSortToggle);
+    this.search.removeEventListener('input', this.onSearchInput);
     this.preview.unbind();
     if (this.expiryTimer !== undefined) {
       window.clearInterval(this.expiryTimer);
@@ -266,12 +276,32 @@ export class GalleryView {
     this.render();
   };
 
-  /** The takes to show: filtered by kind, then ordered by creation time. */
+  /**
+   * Narrow the view to takes whose filename contains the typed text. Case-
+   * insensitive and matched mid-name, so a few characters of any part of the
+   * name - a renamed title, a date stamp, an extension - all find their rows.
+   */
+  private onSearchInput = () => {
+    this.query = this.search.value.trim();
+    this.render();
+  };
+
+  /** Drop the name query without rendering - callers re-render once themselves. */
+  private clearSearch() {
+    this.query = '';
+    this.search.value = '';
+  }
+
+  /** The takes to show: filtered by kind and name, then ordered by creation
+   *  time. Both filters are views over the store - the bulk actions and the
+   *  chip counts stay on the whole gallery. */
   private visibleTakes(): Take[] {
-    const list =
+    const query = this.query.toLowerCase();
+    const list = (
       this.filter === 'all'
         ? this.store.list()
-        : this.store.list().filter((t) => t.kind === this.filter);
+        : this.store.list().filter((t) => t.kind === this.filter)
+    ).filter((t) => t.filename.toLowerCase().includes(query));
     return [...list].sort((a, b) =>
       this.sortAsc ? a.createdAt - b.createdAt : b.createdAt - a.createdAt
     );
@@ -282,15 +312,17 @@ export class GalleryView {
    *
    * This is the "View" half of the saved-take confirmation - the toast says a
    * take landed in the gallery, which on a short viewport is below the fold,
-   * and this is how the promise "it is in Takes" is kept. The filter is widened
-   * first when the current view would hide the row, so the jump never lands on
-   * a list that does not contain what it was asked to show.
+   * and this is how the promise "it is in Takes" is kept. The view is widened
+   * first when the filter or a name search would hide the row, so the jump
+   * never lands on a list that does not contain what it was asked to show.
    */
   reveal(takeId: string): void {
     const known = this.store.list().some((t) => t.id === takeId);
     if (!known) return;
-    if (!this.visibleTakes().some((t) => t.id === takeId))
+    if (!this.visibleTakes().some((t) => t.id === takeId)) {
+      this.clearSearch();
       this.setFilter('all');
+    }
 
     this.freshId = takeId;
     window.clearTimeout(this.freshTimer);
@@ -324,9 +356,14 @@ export class GalleryView {
     const hasAny = this.store.count() > 0;
 
     this.emptyState.classList.toggle('hidden', takes.length > 0);
-    this.emptyState.textContent = hasAny
-      ? 'No takes match this filter.'
-      : 'No takes yet. Recordings and screenshots will show up here.';
+    // "No takes match this filter" said nothing useful to someone who typed a
+    // name and got nothing: an empty search result should name the query that
+    // produced it, so the typo (or the wrong gallery) is visible at a glance.
+    this.emptyState.textContent = !hasAny
+      ? 'No takes yet. Recordings and screenshots will show up here.'
+      : this.query
+        ? `No takes match "${this.query}".`
+        : 'No takes match this filter.';
 
     // The buttons act on the whole gallery, so they follow the total rather
     // than what happens to be filtered in.

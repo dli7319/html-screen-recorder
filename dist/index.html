@@ -299,6 +299,14 @@
               <span class="chip-count"></span>
             </button>
           </div>
+          <!--
+            Name search. The gallery holds 30 days of takes and a renamed take
+            is found by its name, not its date, so typing is the fastest way
+            back to one take. Like the chips, this only narrows what is listed:
+            "Download all" and "Clear" still act on the whole gallery.
+          -->
+          <input id="takeSearch" type="search" class="takes-search" placeholder="Search filename"
+            aria-label="Search takes by filename" autocomplete="off" spellcheck="false" />
           <button id="sortTakesBtn" type="button" class="sort-btn" aria-label="Toggle sort order">
             Newest first
           </button>
