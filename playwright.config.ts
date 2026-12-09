@@ -8,6 +8,11 @@ import { defineConfig, devices } from '@playwright/test';
  * the jsdom unit tests cannot: real MediaRecorder, real IndexedDB persistence,
  * real layout and the service worker. `getDisplayMedia` is stubbed to a canvas
  * stream in the specs (it can't be automated headlessly).
+ *
+ * Run them via `npm run test:e2e`, which runs `npm run build` first so the
+ * suite always asserts against the current source - a bare `playwright test`
+ * skips that build and happily tests a stale (or, on a fresh clone, missing)
+ * bundle.
  */
 
 /**

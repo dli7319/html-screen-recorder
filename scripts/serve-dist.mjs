@@ -2,8 +2,8 @@
  * Serve the built `dist/` for the Playwright integration tests.
  *
  * A dependency-free static server so the e2e run needs nothing beyond Node.
- * It is only ever pointed at the already-built `dist/` (the CI job runs
- * `npm run build` first).
+ * It is only ever pointed at a built `dist/` - `npm run test:e2e` runs
+ * `npm run build` before invoking Playwright, so the bundle is always fresh.
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';

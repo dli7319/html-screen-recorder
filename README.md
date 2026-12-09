@@ -89,6 +89,8 @@ rebuild after editing.
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run verify`       | The full presubmit gate in one command — `format:check`, `lint`, `typecheck`, `test`, `build`, in that order; exactly what the CI `checks` job runs               |
 | `npm run build`        | Compile Tailwind → `dist/tailwind.css`, bundle with Rolldown → `dist/index.js`, then run the build checks (service-worker manifest, styled classes, size budgets) |
+| `npm test`             | Unit tests with Vitest (jsdom)                                                                                                                                    |
+| `npm run test:e2e`     | Playwright browser tests against the built app — runs `npm run build` first, so the suite never sees a stale or missing `dist/` bundle                            |
 | `npm run lint`         | Lint with Oxlint                                                                                                                                                  |
 | `npm run format`       | Format the source with Prettier                                                                                                                                   |
 | `npm run format:check` | Check formatting without writing                                                                                                                                  |

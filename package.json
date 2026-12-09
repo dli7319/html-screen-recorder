@@ -6,7 +6,7 @@
   "scripts": {
     "verify": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run build",
     "test": "vitest run",
-    "test:e2e": "playwright test",
+    "test:e2e": "npm run build && playwright test",
     "build": "tailwindcss -i src/tailwind.css -o dist/tailwind.css --minify && rolldown -c && rolldown -c rolldown.sw.config.ts && node scripts/build-sw.ts && node scripts/check-styles.ts && node scripts/check-size.ts",
     "lint": "oxlint",
     "typecheck": "tsc --noEmit",
