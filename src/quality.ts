@@ -16,6 +16,13 @@ export interface CaptureConstraints {
   width?: number;
   /** Target frame rate. Omitted means the source's own rate. */
   frameRate?: number;
+  /**
+   * Whether the pointer is drawn into the capture: 'always' (the default) or
+   * 'never' for a clean take. A property of the track like the two above, so
+   * it is fixed at share time - the browser decides once, when the share is
+   * set up, and later changes do nothing.
+   */
+  cursor?: 'always' | 'never';
 }
 
 /**
@@ -93,13 +100,14 @@ export function resolvePreset<T extends Preset>(presets: T[], id: string): T {
  *
  * Pure so the exact object handed to the browser is pinned by tests. The
  * `cursor` option is a Chrome extension not yet in the standard types, hence
- * the cast - it is still part of the constraints the browser receives.
+ * the cast - it is still part of the constraints the browser receives. The
+ * pointer stays visible unless the capture explicitly turns it off.
  */
 export function buildVideoConstraints(
   capture: CaptureConstraints
 ): MediaTrackConstraints {
   const constraints: MediaTrackConstraints = {
-    cursor: 'always',
+    cursor: capture.cursor ?? 'always',
   } as unknown as MediaTrackConstraints;
 
   if (capture.width) constraints.width = { ideal: capture.width };

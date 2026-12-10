@@ -11,7 +11,8 @@ Everything happens on your machine: the recording is captured with
 
 ## Features
 
-- **Share screen, window or tab** via `getDisplayMedia`, with the cursor included
+- **Share screen, window or tab** via `getDisplayMedia`, with the cursor
+  included — or hidden for a clean capture, via the settings drawer
 - **Region cropping** — drag a box over the preview and record only that region.
   Uses the native `CropTarget` API when the browser has it, and falls back to a
   `canvas`-based re-encode when it doesn't.

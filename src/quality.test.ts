@@ -43,15 +43,23 @@ describe('buildVideoConstraints', () => {
     const constraints = buildVideoConstraints({
       width: 854,
       frameRate: 24,
+      cursor: 'never',
     }) as {
       cursor?: string;
     };
-    expect(constraints.cursor).toBe('always');
+    expect(constraints.cursor).toBe('never');
     expect(Object.keys(constraints).sort()).toEqual([
       'cursor',
       'frameRate',
       'width',
     ]);
+  });
+
+  it('asks for no pointer when the capture turns the cursor off', () => {
+    const constraints = buildVideoConstraints({ cursor: 'never' }) as {
+      cursor?: string;
+    };
+    expect(constraints.cursor).toBe('never');
   });
 });
 

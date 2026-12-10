@@ -25,36 +25,43 @@ async function stubDisplayMedia(
   await page.addInitScript((quads: boolean) => {
     const install = (): void => {
       if (!navigator.mediaDevices) return;
-      navigator.mediaDevices.getDisplayMedia =
-        async (): Promise<MediaStream> => {
-          const canvas = document.createElement('canvas');
-          canvas.width = 640;
-          canvas.height = 360;
-          const ctx = canvas.getContext('2d');
-          let t = 0;
-          const draw = (): void => {
-            if (ctx) {
-              if (quads) {
-                // Four fixed-colour quadrants: which quadrant a captured pixel
-                // lands in says exactly where in the shared frame it came from.
-                ctx.fillStyle = '#ff0000';
-                ctx.fillRect(0, 0, 320, 180);
-                ctx.fillStyle = '#00ff00';
-                ctx.fillRect(320, 0, 320, 180);
-                ctx.fillStyle = '#0000ff';
-                ctx.fillRect(0, 180, 320, 180);
-                ctx.fillStyle = '#ffff00';
-                ctx.fillRect(320, 180, 320, 180);
-              } else {
-                ctx.fillStyle = `hsl(${t++ % 360}, 70%, 50%)`;
-                ctx.fillRect(0, 0, 640, 360);
-              }
+      navigator.mediaDevices.getDisplayMedia = async (
+        options?: unknown
+      ): Promise<MediaStream> => {
+        // Remember what the app asked for. The canvas stub has no pointer to
+        // show, so the cursor setting cannot be judged from the pixels - the
+        // request the app makes is the evidence.
+        (
+          window as unknown as { __displayMediaRequest?: unknown }
+        ).__displayMediaRequest = options;
+        const canvas = document.createElement('canvas');
+        canvas.width = 640;
+        canvas.height = 360;
+        const ctx = canvas.getContext('2d');
+        let t = 0;
+        const draw = (): void => {
+          if (ctx) {
+            if (quads) {
+              // Four fixed-colour quadrants: which quadrant a captured pixel
+              // lands in says exactly where in the shared frame it came from.
+              ctx.fillStyle = '#ff0000';
+              ctx.fillRect(0, 0, 320, 180);
+              ctx.fillStyle = '#00ff00';
+              ctx.fillRect(320, 0, 320, 180);
+              ctx.fillStyle = '#0000ff';
+              ctx.fillRect(0, 180, 320, 180);
+              ctx.fillStyle = '#ffff00';
+              ctx.fillRect(320, 180, 320, 180);
+            } else {
+              ctx.fillStyle = `hsl(${t++ % 360}, 70%, 50%)`;
+              ctx.fillRect(0, 0, 640, 360);
             }
-            requestAnimationFrame(draw);
-          };
-          draw();
-          return canvas.captureStream(30);
+          }
+          requestAnimationFrame(draw);
         };
+        draw();
+        return canvas.captureStream(30);
+      };
     };
     install();
   }, quadrants);
@@ -110,6 +117,48 @@ test('leaves recording manual when record-on-share is off', async ({
   await expect(page.locator('#recordBtn')).toBeDisabled();
   await page.click('#stopBtn');
   await expect(page.locator('#takeList [data-take-id]')).toHaveCount(1);
+});
+
+/** The constraints the stubbed getDisplayMedia was last asked for. */
+function displayMediaRequest(
+  page: Page
+): Promise<{ video?: { cursor?: string } }> {
+  return page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __displayMediaRequest?: { video?: { cursor?: string } };
+        }
+      ).__displayMediaRequest ?? {}
+  );
+}
+
+test('asks the browser for the pointer the settings chose', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  // The default keeps the pointer in frame...
+  await page.click('#shareBtn');
+  await expect
+    .poll(() => displayMediaRequest(page).then((r) => r.video?.cursor))
+    .toBe('always');
+
+  // ...and the setting reaches the constraint that getDisplayMedia receives.
+  // The pointer is track-time and locks while sharing, so the flip happens
+  // between shares. The transport hides the share button while one is live
+  // (the browser's own stop pill ends it), so a reload is the clean way back
+  // to a fresh session - and the toggle deliberately does not survive one.
+  await page.reload();
+  await page.click('#openSettings');
+  await page.uncheck('#cursorToggle');
+  await page.click('#closeSettings');
+  await page.click('#shareBtn');
+
+  await expect
+    .poll(() => displayMediaRequest(page).then((r) => r.video?.cursor))
+    .toBe('never');
 });
 
 /** The wake-lock stub's call log, in order. */
