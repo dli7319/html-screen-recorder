@@ -386,6 +386,19 @@
           </select>
         </div>
 
+        <!-- The pointer is composed into the picture by the browser, so like
+             the resolution it is fixed once the share starts. Some captures
+             want it (a walkthrough), some want a clean plate (a background
+             recording) - hence a setting rather than a fixed rule. -->
+        <div class="toggle-row">
+          <div>
+            <label class="lab" for="cursorToggle">Mouse cursor</label>
+            <div class="sub">Include the pointer in recordings and screenshots</div>
+          </div>
+          <div class="spacer"></div>
+          <input id="cursorToggle" type="checkbox" class="switch" checked />
+        </div>
+
         <div class="toggle-row">
           <div>
             <label class="lab" for="recordOnShareToggle">Record on share</label>
