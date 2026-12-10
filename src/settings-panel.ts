@@ -66,6 +66,9 @@ export class SettingsPanel {
   private recordOnShareToggle = document.getElementById(
     'recordOnShareToggle'
   ) as HTMLInputElement;
+  private cursorToggle = document.getElementById(
+    'cursorToggle'
+  ) as HTMLInputElement;
   private locked = false;
   private systemAudioUnavailable = false;
   private micUnavailable = false;
@@ -158,6 +161,9 @@ export class SettingsPanel {
     return {
       width: resolution.width,
       frameRate: frameRate.frameRate,
+      // A track property like the two above: the pointer is part of the
+      // picture the browser composes, so the choice is read at share time.
+      cursor: this.cursorToggle.checked ? 'always' : 'never',
       videoBitsPerSecond: bitrate.videoBitsPerSecond,
     };
   }
@@ -244,6 +250,7 @@ export class SettingsPanel {
     this.formatSelect.disabled = locked;
     this.resolutionSelect.disabled = locked;
     this.frameRateSelect.disabled = locked;
+    this.cursorToggle.disabled = locked;
     this.micNoiseSuppression.disabled = locked;
     this.micEchoCancellation.disabled = locked;
     this.micAutoGain.disabled = locked;

@@ -171,8 +171,9 @@ describe('markup contract', () => {
   });
 
   it('gives every form control an accessible name', () => {
-    // The five settings switches (Record on share, Crop to a region, and the
-    // three mic-processing toggles) rendered their visible text in plain
+    // The six settings switches (Record on share, Mouse cursor, Crop to a
+    // region, and the three mic-processing toggles) rendered their visible
+    // text in plain
     // <div>s next to an unnamed checkbox: a screen reader announced "checkbox,
     // checked" with nothing to say what it switches. A control's name must
     // come from a <label for=…>, an aria-label, or aria-labelledby - never

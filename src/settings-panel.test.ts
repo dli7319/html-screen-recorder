@@ -32,6 +32,7 @@ function renderSettings(): SettingsPanel {
     <input type="checkbox" id="micEchoCancellation" checked />
     <input type="checkbox" id="micAutoGain" checked />
     <input type="checkbox" id="recordOnShareToggle" checked />
+    <input type="checkbox" id="cursorToggle" checked />
   `;
   return new SettingsPanel();
 }
@@ -118,6 +119,7 @@ describe('SettingsPanel quality settings', () => {
     expect(settings.getQuality()).toEqual({
       width: undefined,
       frameRate: undefined,
+      cursor: 'always',
       videoBitsPerSecond: undefined,
     });
   });
@@ -132,6 +134,7 @@ describe('SettingsPanel quality settings', () => {
     expect(settings.getQuality()).toEqual({
       width: 1280,
       frameRate: 30,
+      cursor: 'always',
       videoBitsPerSecond: 6_000_000,
     });
   });
@@ -199,6 +202,34 @@ describe('SettingsPanel countdown', () => {
     settings.setLocked(true);
 
     expect(($('countdownSelect') as HTMLSelectElement).disabled).toBe(false);
+  });
+});
+
+describe('SettingsPanel mouse cursor', () => {
+  it('includes the pointer by default', () => {
+    // The old behaviour - a cursor always in frame - stays the default; the
+    // toggle exists for the captures that want a clean plate.
+    const settings = renderSettings();
+    settings.populateQuality();
+
+    expect(settings.getQuality().cursor).toBe('always');
+  });
+
+  it('asks for no pointer when the toggle is off', () => {
+    const settings = renderSettings();
+    settings.populateQuality();
+    ($('cursorToggle') as HTMLInputElement).checked = false;
+
+    expect(settings.getQuality().cursor).toBe('never');
+  });
+
+  it('locks the toggle while sharing - the pointer is fixed in the track', () => {
+    const settings = renderSettings();
+    settings.setLocked(true);
+
+    expect(($('cursorToggle') as HTMLInputElement).disabled).toBe(true);
+    settings.setLocked(false);
+    expect(($('cursorToggle') as HTMLInputElement).disabled).toBe(false);
   });
 });
 

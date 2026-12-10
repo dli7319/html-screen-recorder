@@ -171,6 +171,14 @@ describe('shareScreen capture quality', () => {
     expect(constraints.video).toEqual({ cursor: 'always' });
   });
 
+  it('passes the cursor choice through to the capture', async () => {
+    // The pointer is composed into the picture by the browser at share time,
+    // so the setting must reach the constraint or the toggle lies.
+    await shareScreen(false, mic(), { cursor: 'never' });
+    const [constraints] = getDisplayMedia.mock.calls[0];
+    expect(constraints.video).toEqual({ cursor: 'never' });
+  });
+
   it('defaults the capture constraints to empty when omitted', async () => {
     // Existing callers keep working unchanged.
     await shareScreen(false, mic());
