@@ -653,10 +653,18 @@ kbd {
 .preview-nav:focus-visible,
 .preview-rename:focus-visible,
 .pip-btn:focus-visible,
+#cropBox:focus-visible,
 .source .level:focus-visible,
 .source:focus-within {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+}
+
+/* The crop box is a rectangle over live media with a 9999px dimming shadow
+   around it, so the keyboard ring has to clear its dashed border and punch
+   through the dim - a bigger offset than the small controls use. */
+#cropBox:focus-visible {
+    outline-offset: 4px;
 }
 
 /* The toast inverts its own colours (a light pill on a dark page), so its ring
