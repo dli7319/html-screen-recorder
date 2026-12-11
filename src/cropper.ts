@@ -13,6 +13,15 @@ interface DragState {
   initialHeight: number;
 }
 
+/** Smallest crop box the drag and keyboard paths will both respect. */
+const MIN_SIZE = 20;
+
+/** How far one arrow press moves or resizes the box, in CSS pixels. */
+const KEY_STEP = 10;
+
+const clamp = (val: number, min: number, max: number) =>
+  Math.max(min, Math.min(val, max));
+
 export class Cropper {
   private dragState: DragState = {} as DragState;
   private cropAnimationId: number | null = null;
@@ -36,6 +45,7 @@ export class Cropper {
       'mousedown',
       this.onCropBoxMouseDown.bind(this)
     );
+    this.cropBox.addEventListener('keydown', this.onCropBoxKeyDown);
   }
 
   show() {
@@ -140,6 +150,10 @@ export class Cropper {
 
   private onCropBoxMouseDown(e: MouseEvent) {
     e.preventDefault();
+    // preventDefault() above also suppresses the browser's own focus-on-click,
+    // and the whole point of the keyboard path is click, then nudge - so give
+    // the box the focus that the cancelled default would have.
+    this.cropBox.focus();
     const target = e.target as HTMLElement;
     const handle = target.closest('.resize-handle');
     this.dragState = {
@@ -171,20 +185,16 @@ export class Cropper {
       containerRect,
     } = this.dragState;
 
-    const clamp = (val: number, min: number, max: number) =>
-      Math.max(min, Math.min(val, max));
-
     if (this.dragState.dragging) {
       const maxLeft = containerRect.width - initialWidth;
       const maxTop = containerRect.height - initialHeight;
       const left = clamp(initialLeft + dx, 0, maxLeft);
       const top = clamp(initialTop + dy, 0, maxTop);
 
-      Object.assign(this.cropBox.style, { left: `${left}px`, top: `${top}px` });
-      Object.assign(this.cropTargetElement.style, {
-        left: `${left}px`,
-        top: `${top}px`,
-      });
+      // Only the position moves - the size stays whatever the box already
+      // carries (the `80%` from show() or a pixel size from a resize), so a
+      // later container resize still flexes a percentage-sized box.
+      this.applyPosition(left, top);
     } else if (this.dragState.resizing) {
       let newLeft = initialLeft;
       let newTop = initialTop;
@@ -203,7 +213,7 @@ export class Cropper {
         newTop += dy;
       }
 
-      const minSize = 20;
+      const minSize = MIN_SIZE;
       if (newWidth < minSize) {
         if (handle.includes('left'))
           newLeft = initialLeft + initialWidth - minSize;
@@ -229,14 +239,7 @@ export class Cropper {
       if (newTop + newHeight > containerRect.height)
         newHeight = containerRect.height - newTop;
 
-      const styles = {
-        left: `${newLeft}px`,
-        top: `${newTop}px`,
-        width: `${newWidth}px`,
-        height: `${newHeight}px`,
-      };
-      Object.assign(this.cropBox.style, styles);
-      Object.assign(this.cropTargetElement.style, styles);
+      this.applyBox(newLeft, newTop, newWidth, newHeight);
     }
   };
 
@@ -244,4 +247,75 @@ export class Cropper {
     window.removeEventListener('mousemove', this.onCropBoxMouseMove);
     window.removeEventListener('mouseup', this.onCropBoxMouseUp);
   };
+
+  /**
+   * Move or resize the box from the keyboard.
+   *
+   * The box was draggable only: the eight handles are pointer targets and the
+   * region itself moved by nothing but a mouse drag, so a keyboard user could
+   * enable Crop and then never shape the region they were about to capture.
+   * Arrows nudge the box, Shift+Arrows grow and shrink it (Right/Down grow,
+   * Left/Up shrink) - the two operations the handles offer, minus the pointer.
+   * Shift, not Alt, carries the resize because Alt+Arrows is browser history
+   * navigation and must stay the browser's.
+   */
+  private onCropBoxKeyDown = (e: KeyboardEvent) => {
+    const dx =
+      e.key === 'ArrowLeft' ? -KEY_STEP : e.key === 'ArrowRight' ? KEY_STEP : 0;
+    const dy =
+      e.key === 'ArrowUp' ? -KEY_STEP : e.key === 'ArrowDown' ? KEY_STEP : 0;
+    if (dx === 0 && dy === 0) return;
+    // The box is the intended target of these keys and the page must not
+    // scroll behind it while the region is being set.
+    e.preventDefault();
+
+    const containerRect = this.videoContainer.getBoundingClientRect();
+    let { offsetLeft: left, offsetTop: top } = this.cropBox;
+    const { offsetWidth: width, offsetHeight: height } = this.cropBox;
+
+    if (e.shiftKey) {
+      // Resize keeps the top-left corner where it is - the same anchor the
+      // bottom-right handle gives a mouse.
+      this.applyBox(
+        left,
+        top,
+        clamp(width + dx, MIN_SIZE, containerRect.width - left),
+        clamp(height + dy, MIN_SIZE, containerRect.height - top)
+      );
+    } else {
+      // Like the drag, a nudge moves the box and leaves its size alone.
+      left = clamp(left + dx, 0, containerRect.width - width);
+      top = clamp(top + dy, 0, containerRect.height - height);
+      this.applyPosition(left, top);
+    }
+  };
+
+  /**
+   * Move both elements that carry the geometry, leaving the size be.
+   *
+   * `cropTargetElement` is what Region Capture crops to, so it must mirror the
+   * box exactly - a path that updates only the visible box would move the
+   * rectangle the user sees while the capture kept cropping the old region.
+   */
+  private applyPosition(left: number, top: number): void {
+    const styles = { left: `${left}px`, top: `${top}px` };
+    Object.assign(this.cropBox.style, styles);
+    Object.assign(this.cropTargetElement.style, styles);
+  }
+
+  /** The same mirror for a full geometry change (a resize). */
+  private applyBox(
+    left: number,
+    top: number,
+    width: number,
+    height: number
+  ): void {
+    this.applyPosition(left, top);
+    const styles = {
+      width: `${width}px`,
+      height: `${height}px`,
+    };
+    Object.assign(this.cropBox.style, styles);
+    Object.assign(this.cropTargetElement.style, styles);
+  }
 }

@@ -229,4 +229,27 @@ describe('markup contract', () => {
       ).toBe(true);
     }
   });
+
+  it('makes the crop region reachable and shaped from the keyboard', () => {
+    // The crop box is a control, not just a rectangle: it moved only by mouse
+    // drag, so a keyboard user could turn Crop on and then never set the
+    // region. Cropper.onCropBoxKeyDown does the work, but only for an element
+    // the markup makes focusable - drop tabindex and the keys silently do
+    // nothing, which no behaviour test built on its own fixture would see.
+    // Same for the hint: the drawer is where the box's controls are explained,
+    // so the pointer-only wording is exactly what misleads.
+    const tag = /<div id="cropBox"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(
+      /tabindex="0"/.test(tag),
+      'the crop box must be tab-reachable, or it is mouse-only'
+    ).toBe(true);
+    expect(
+      /aria-label="/.test(tag),
+      'a focusable region with no accessible name is a blank to screen readers'
+    ).toBe(true);
+    expect(
+      /class="sub"[^>]*>[^<]*arrow keys/.test(html),
+      'the Crop settings row must say the arrow keys shape the region'
+    ).toBe(true);
+  });
 });

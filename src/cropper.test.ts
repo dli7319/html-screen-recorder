@@ -19,13 +19,25 @@ function setBox(
       toJSON: () => ({}),
     }) as DOMRect;
 
-  for (const [prop, value] of [
-    ['offsetLeft', box.left],
-    ['offsetTop', box.top],
-    ['offsetWidth', box.width],
-    ['offsetHeight', box.height],
+  // The offsets are not constants: the keyboard path nudges the box and then
+  // reads where the nudge landed on the next press. A frozen stub would hand
+  // back the same starting geometry every time - every press recomputing one
+  // step from the origin - so the stub tracks the element's inline style the
+  // way a real layout would, falling back to the painted box until a style is
+  // set. Values in other units (`10%`) have no layout to resolve against and
+  // keep the painted fallback.
+  const px = (style: string | undefined, fallback: number) =>
+    style && style.endsWith('px') ? parseFloat(style) : fallback;
+  for (const [prop, styleProp, value] of [
+    ['offsetLeft', 'left', box.left],
+    ['offsetTop', 'top', box.top],
+    ['offsetWidth', 'width', box.width],
+    ['offsetHeight', 'height', box.height],
   ] as const) {
-    Object.defineProperty(el, prop, { value, configurable: true });
+    Object.defineProperty(el, prop, {
+      configurable: true,
+      get: () => px(el.style[styleProp], value),
+    });
   }
 }
 
@@ -33,7 +45,7 @@ function setup() {
   document.body.innerHTML = `
     <div id="videoContainer">
       <video id="videoPreview"></video>
-      <div id="cropBox">
+      <div id="cropBox" tabindex="0">
         <div class="resize-handle top left"></div>
         <div class="resize-handle top right"></div>
         <div class="resize-handle bottom left"></div>
@@ -307,5 +319,137 @@ describe('Cropper resizing', () => {
       width: '',
       height: '',
     });
+  });
+});
+
+describe('Cropper keyboard', () => {
+  /** The box as the keyboard sees it: focus it, then press. */
+  const press = (cropBox: HTMLElement, key: string, shift = false) => {
+    const event = new KeyboardEvent('keydown', {
+      key,
+      shiftKey: shift,
+      bubbles: true,
+      cancelable: true,
+    });
+    cropBox.dispatchEvent(event);
+    return event;
+  };
+
+  it('nudges the box and its crop target with the arrow keys', () => {
+    const { cropBox, cropTarget } = setup();
+
+    press(cropBox, 'ArrowRight');
+    press(cropBox, 'ArrowDown');
+
+    expect(cropBox.style.left).toBe('50px');
+    expect(cropBox.style.top).toBe('40px');
+    expect(cropTarget.style.left).toBe('50px');
+    expect(cropTarget.style.top).toBe('40px');
+    // A nudge moves the box; it does not restate the size.
+    expect(style(cropBox)).toEqual({
+      left: '50px',
+      top: '40px',
+      width: '',
+      height: '',
+    });
+  });
+
+  it('nudges one step per press in both directions', () => {
+    const { cropBox } = setup();
+
+    press(cropBox, 'ArrowLeft');
+    press(cropBox, 'ArrowUp');
+
+    expect(cropBox.style.left).toBe('30px');
+    expect(cropBox.style.top).toBe('20px');
+  });
+
+  it('stops at the bottom-right edge of the preview', () => {
+    const { cropBox } = setup();
+
+    for (let i = 0; i < 30; i++) press(cropBox, 'ArrowRight');
+
+    // never further right than 400 - 200, nor down than 300 - 150
+    expect(cropBox.style.left).toBe('200px');
+    expect(cropBox.style.top).toBe('30px');
+  });
+
+  it('stops at the top-left edge of the preview', () => {
+    const { cropBox } = setup();
+
+    for (let i = 0; i < 30; i++) press(cropBox, 'ArrowUp');
+    for (let i = 0; i < 30; i++) press(cropBox, 'ArrowLeft');
+
+    expect(cropBox.style.left).toBe('0px');
+    expect(cropBox.style.top).toBe('0px');
+  });
+
+  it('grows and shrinks the box on Shift+arrows without moving it', () => {
+    const { cropBox, cropTarget } = setup();
+
+    press(cropBox, 'ArrowRight', true);
+    press(cropBox, 'ArrowDown', true);
+
+    expect(style(cropBox)).toEqual({
+      left: '40px',
+      top: '30px',
+      width: '210px',
+      height: '160px',
+    });
+    expect(style(cropTarget)).toEqual(style(cropBox));
+
+    press(cropBox, 'ArrowLeft', true);
+    press(cropBox, 'ArrowUp', true);
+
+    expect(style(cropBox)).toEqual({
+      left: '40px',
+      top: '30px',
+      width: '200px',
+      height: '150px',
+    });
+  });
+
+  it('resizes no smaller than the minimum size the handles enforce', () => {
+    const { cropBox } = setup();
+
+    for (let i = 0; i < 30; i++) press(cropBox, 'ArrowLeft', true);
+    for (let i = 0; i < 30; i++) press(cropBox, 'ArrowUp', true);
+
+    expect(cropBox.style.width).toBe('20px');
+    expect(cropBox.style.height).toBe('20px');
+  });
+
+  it('resizes no further than the far edge of the preview', () => {
+    const { cropBox } = setup();
+
+    for (let i = 0; i < 30; i++) press(cropBox, 'ArrowRight', true);
+
+    // 400 - 40 of left margin is all the width there is
+    expect(cropBox.style.width).toBe('360px');
+    expect(cropBox.style.height).toBe('150px');
+  });
+
+  it('swallows the arrows it acts on and nothing else', () => {
+    const { cropBox } = setup();
+
+    expect(press(cropBox, 'ArrowRight').defaultPrevented).toBe(true);
+    expect(press(cropBox, 'ArrowUp', true).defaultPrevented).toBe(true);
+
+    const other = press(cropBox, 'a');
+    expect(other.defaultPrevented).toBe(false);
+    expect(style(cropBox)).toEqual({
+      left: '50px',
+      top: '30px',
+      width: '200px',
+      height: '140px',
+    });
+  });
+
+  it('takes the focus a mousedown cancels so keys land right after a click', () => {
+    const { cropBox } = setup();
+
+    mouse('mousedown', 100, 100, cropBox);
+
+    expect(document.activeElement).toBe(cropBox);
   });
 });
