@@ -159,7 +159,11 @@
 
           <div id="cropTargetElement" class="crop-target"></div>
           <div id="cropContainer" class="crop-container hidden">
-            <div id="cropBox">
+            <!-- The box is a control, not just a rectangle: tabindex makes the
+                 region reachable by keyboard and the arrow keys move it
+                 (Shift+Arrows resize) - see Cropper.onCropBoxKeyDown. Without
+                 it the region could be shaped by nothing but a mouse drag. -->
+            <div id="cropBox" tabindex="0" role="group" aria-label="Crop region">
               <div class="resize-handle top-left"></div>
               <div class="resize-handle top-right"></div>
               <div class="resize-handle bottom-left"></div>
@@ -411,7 +415,7 @@
         <div class="toggle-row">
           <div>
             <label class="lab" for="cropCheckbox">Crop to a region</label>
-            <div class="sub">Drag a box over the preview</div>
+            <div class="sub">Drag a box over the preview, or focus it and use the arrow keys</div>
           </div>
           <div class="spacer"></div>
           <input type="checkbox" id="cropCheckbox" class="switch" disabled />
