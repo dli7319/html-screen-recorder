@@ -286,7 +286,9 @@
         <!--
           Filter and sort for a long gallery. This is a view over the takes,
           not a change to them: "Download all" and "Clear" still act on the
-          whole gallery regardless of what is filtered in.
+          whole gallery regardless of what is filtered in. Hidden while the
+          gallery is empty - there is nothing to filter, search or sort - and
+          restored by GalleryView the moment a take lands.
         -->
         <div class="takes-tools">
           <div class="filter-group" role="group" aria-label="Filter takes">
