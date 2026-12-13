@@ -79,6 +79,26 @@ describe('GalleryView empty state', () => {
     expect($('takeCount').textContent).toBe('');
   });
 
+  it('hides the view tools until there is something to view', () => {
+    render();
+    const tools = document.querySelector('.takes-tools') as HTMLElement;
+
+    // Filter chips, name search and sort toggle with an empty gallery are
+    // controls with nothing behind them - the strip steps aside entirely.
+    expect(tools.classList.contains('hidden')).toBe(true);
+
+    const take = store.add({
+      kind: 'recording',
+      blob: new Blob(['a']),
+      filename: 'one.webm',
+      formatName: 'VP9',
+    });
+    expect(tools.classList.contains('hidden')).toBe(false);
+
+    store.remove(take.id);
+    expect(tools.classList.contains('hidden')).toBe(true);
+  });
+
   it('rejects markup that is missing a piece rather than half-rendering', () => {
     document.body.innerHTML = '<main><div id="takeList"></div></main>';
 
@@ -1269,6 +1289,34 @@ describe('GalleryView search', () => {
     expect(rows().length).toBe(2);
     expect(rows().some((r) => r.textContent?.includes('one.webm'))).toBe(true);
     expect(($('takeSearch') as HTMLInputElement).value).toBe('');
+  });
+
+  it('drops the query when the last take goes, so it cannot filter later ones', () => {
+    render();
+    const only = add('recording', 'one.webm');
+    type('one');
+    expect(rows().length).toBe(1);
+
+    store.remove(only.id);
+
+    // The strip is gone with the takes; a query outliving it would silently
+    // filter the next take behind an invisible search box.
+    expect(($('takeSearch') as HTMLInputElement).value).toBe('');
+    expect(
+      (
+        document.querySelector('.takes-tools') as HTMLElement
+      ).classList.contains('hidden')
+    ).toBe(true);
+
+    // A take whose name never matched the dropped query shows up fine.
+    add('screenshot', 'two.png');
+    expect(rows().length).toBe(1);
+    expect(rows()[0].textContent).toContain('two.png');
+    expect(
+      (
+        document.querySelector('.takes-tools') as HTMLElement
+      ).classList.contains('hidden')
+    ).toBe(false);
   });
 });
 

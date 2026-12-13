@@ -57,6 +57,9 @@ export class GalleryView {
   private sortAsc = false;
   private filterBtns: HTMLElement[];
   private sortBtn: HTMLElement;
+  /** The whole filter/search/sort strip. Hidden while the gallery is empty -
+   *  see render(). */
+  private tools: HTMLElement;
   /** The name search. Session-only: a search box that reopens on a later visit
    *  wearing last week's text is a trap, not a memory, so the query is never
    *  persisted (unlike the filter and sort, which are picked views). */
@@ -81,6 +84,7 @@ export class GalleryView {
     ];
     this.sortBtn = this.require('#sortTakesBtn');
     this.search = this.require('#takeSearch') as HTMLInputElement;
+    this.tools = this.require('.takes-tools');
     // The preview pages through what is on screen - same filter, same search,
     // same sort - so arrow keys and the counter follow the rows the user is
     // looking at.
@@ -364,6 +368,16 @@ export class GalleryView {
       : this.query
         ? `No takes match "${this.query}".`
         : 'No takes match this filter.';
+
+    // The chips, name search and sort toggle are views over takes - with an
+    // empty gallery every one of them is a control with nothing behind it, so
+    // the whole strip steps aside until the first take lands (they come back
+    // the moment one does, even if a filter or query then shows nothing: the
+    // controls are how you get out of that). Any query goes with the strip: a
+    // search box that vanished must never silently filter the takes that
+    // arrive later.
+    this.tools.classList.toggle('hidden', !hasAny);
+    if (!hasAny) this.clearSearch();
 
     // The buttons act on the whole gallery, so they follow the total rather
     // than what happens to be filtered in.
