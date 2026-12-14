@@ -707,6 +707,31 @@ test('search narrows the gallery to matching filenames', async ({ page }) => {
   await expect(rows).toHaveCount(2);
 });
 
+test('Escape clears the search box instead of being swallowed', async ({
+  page,
+}) => {
+  // A type="search" field clears itself on Escape - the browser's own
+  // behaviour. The shortcut layer used to take every Escape (preventDefault
+  // plus a cancel that no-ops with no countdown running), so the press did
+  // nothing at all and the query sat there with the list still filtered away.
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#screenshotBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  await expect(rows).toHaveCount(1);
+
+  await page.fill('#takeSearch', 'no-such-take');
+  await expect(rows).toHaveCount(0);
+
+  // The press must hand Escape to the field - query cleared, rows back.
+  await page.focus('#takeSearch');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#takeSearch')).toHaveValue('');
+  await expect(rows).toHaveCount(1);
+});
+
 test('toggles the gallery between newest-first and oldest-first', async ({
   page,
 }) => {

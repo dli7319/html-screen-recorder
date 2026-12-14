@@ -369,6 +369,58 @@ describe('bindShortcuts', () => {
     expect(onRecord).toHaveBeenCalledOnce();
   });
 
+  it('leaves Escape to the page when there is nothing to cancel', () => {
+    // Escape is only the cancel key while something is pending. Consuming it
+    // blind killed the browser's own Escape - the gallery search box clearing
+    // itself - whenever no countdown was running to cancel.
+    const onCancel = vi.fn();
+    bind({ onCancel }, { isCancelPending: () => false });
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('cancels a pending countdown even from inside a field', () => {
+    // When a count IS on, Escape keeps reaching it from anywhere - a text
+    // field included - so the 3-2-1 can always be aborted.
+    const onCancel = vi.fn();
+    bind({ onCancel }, { isCancelPending: () => true });
+
+    const input = document.createElement('input');
+    document.body.append(input);
+    const event = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(event);
+
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('consumes Escape as before when no cancel gate is supplied', () => {
+    // Callers with no cancel state of their own keep the old always-consume
+    // behaviour.
+    const onCancel = vi.fn();
+    bind({ onCancel });
+
+    const event = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
   it('dispatches help on ?', () => {
     const onHelp = vi.fn();
     bind({ onHelp });
