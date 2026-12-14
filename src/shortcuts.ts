@@ -24,6 +24,12 @@
  * actions that would start something new (record, screenshot) so a review of
  * an old take cannot fire up a capture behind the dialog; the keys that only
  * steer a capture already in flight (pause, stop, cancel) stay live.
+ *
+ * Escape is the one key that belongs to the page as much as to the cancel
+ * command: a text field clears itself on it, a dialog closes on it. So it is
+ * only taken while there is actually something to cancel (see
+ * ShortcutOptions.isCancelPending) - a press with nothing pending is left
+ * untouched for whatever has focus.
  */
 
 export type ShortcutAction =
@@ -177,6 +183,16 @@ export interface ShortcutOptions {
    * even while a dialog is up.
    */
   isDialogOpen?: () => boolean;
+  /**
+   * True while Escape actually has something to cancel (a running countdown).
+   * While it answers false the key is left entirely alone - no preventDefault,
+   * no onCancel - so Escape keeps its native job in whatever has focus (the
+   * gallery search box clearing itself, say) and a dialog keeps its own
+   * close-on-Escape. Omitted means "always pending": the press is consumed
+   * exactly as before, which is the right answer for callers with no cancel
+   * state of their own.
+   */
+  isCancelPending?: () => boolean;
 }
 
 /** The actions that must not fire while a dialog is open. */
@@ -193,6 +209,13 @@ export function bindShortcuts(
   const onKeyDown = (event: KeyboardEvent) => {
     const action = matchShortcut(event);
     if (!action) return;
+
+    // Escape is only the cancel key while something is pending. Consuming it
+    // blind - preventDefault plus a handler that no-ops with no countdown -
+    // swallowed the page's own Escape (the search box's "clear me") at exactly
+    // the moment there was nothing to abort. A press with nothing pending is
+    // left untouched for whatever has focus.
+    if (action === 'cancel' && options.isCancelPending?.() === false) return;
 
     // A dialog is reviewing something already made; the keys that would make
     // something new belong to it until it closes. Returning before

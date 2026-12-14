@@ -6,7 +6,7 @@ import { timestampFilename } from './filename';
 import { formatBytes, formatDuration } from './format';
 import { bindShortcuts } from './shortcuts';
 import { captureFrame, selectionToFrameRegion } from './screenshot';
-import { CountdownHandle, runCountdown } from './countdown';
+import { CountdownHandle, countdownRunning, runCountdown } from './countdown';
 import { PictureInPicture } from './pip';
 import { Stopwatch } from './stopwatch';
 import { fixWebmDuration } from './webm-duration';
@@ -184,7 +184,13 @@ bindShortcuts(
       else if (!dialogIsOpen()) helpSheet.open();
     },
   },
-  { isDialogOpen: dialogIsOpen }
+  {
+    isDialogOpen: dialogIsOpen,
+    // Escape is only the cancel key while a count is actually ticking: with
+    // nothing to abort the press belongs to whatever has focus - the gallery
+    // search box clears itself on it, the dialogs close themselves on it.
+    isCancelPending: countdownRunning,
+  }
 );
 
 /*
