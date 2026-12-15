@@ -1,4 +1,11 @@
-import { test, expect, type Dialog, type Page } from '@playwright/test';
+import {
+  test,
+  expect,
+  type Dialog,
+  type Download,
+  type Page,
+} from '@playwright/test';
+import { readFile } from 'node:fs/promises';
 
 /**
  * End-to-end flows in a real browser.
@@ -1584,4 +1591,120 @@ test('a paused recording still guards the reload', async ({ page }) => {
   await page.click('#stopBtn');
   await expect(page.locator('#takeList [data-take-id]')).toHaveCount(1);
   expect(await attemptReload(page)).toEqual([]);
+});
+
+/**
+ * The filename a gallery row's Download button will hand over, read off the
+ * button's own title (`Download <filename>`) - the one place the row states
+ * exactly what a click saves, and the name the browser must honour.
+ */
+async function rowDownloadName(page: Page, index: number): Promise<string> {
+  const row = page.locator('#takeList [data-take-id]').nth(index);
+  const title = await row
+    .getByRole('button', { name: 'Download', exact: true })
+    .getAttribute('title');
+  if (!title || !title.startsWith('Download ')) {
+    throw new Error(`row ${index} offers no Download title: ${title}`);
+  }
+  return title.slice('Download '.length);
+}
+
+/**
+ * The bytes that actually landed on disk, checked as a PNG of the stub frame.
+ * A `suggestedFilename()` on its own only proves the name was passed along -
+ * this proves the take's pixels were what the browser received: the PNG
+ * signature first, then the IHDR dimensions (bytes 16-23, big-endian), which
+ * for a still of the 640x360 canvas stub must match the shared frame.
+ */
+async function expectTakePng(download: Download): Promise<void> {
+  const path = await download.path();
+  if (!path) throw new Error('download never landed on disk');
+  const bytes = await readFile(path);
+  expect(Array.from(bytes.subarray(0, 8))).toEqual([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  expect(Math.abs(view.getUint32(16) - 640)).toBeLessThanOrEqual(1);
+  expect(Math.abs(view.getUint32(20) - 360)).toBeLessThanOrEqual(1);
+}
+
+test('the gallery Download button hands over the take as a real file', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#screenshotBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  await expect(rows).toHaveCount(1);
+
+  const name = await rowDownloadName(page, 0);
+  expect(name).toMatch(/\.png$/);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    rows.first().getByRole('button', { name: 'Download', exact: true }).click(),
+  ]);
+  // The browser saves it under the name the row promises, not a blob URL.
+  expect(download.suggestedFilename()).toBe(name);
+  await expectTakePng(download);
+});
+
+test('the preview Download button hands over the file the row promises', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#screenshotBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  await expect(rows).toHaveCount(1);
+  const name = await rowDownloadName(page, 0);
+
+  await page.click('#takeList .take-thumb');
+  await expect(page.locator('#previewModal')).toBeVisible();
+
+  // Preview and row act on the same take, so the two paths must agree on the
+  // name as well as both producing real bytes - a drift here is a renamed
+  // take silently downloading under its old stamp.
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.click('#previewDownload'),
+  ]);
+  expect(download.suggestedFilename()).toBe(name);
+  await expectTakePng(download);
+});
+
+test('Download all hands over every take and reports how many', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#screenshotBtn');
+  await page.click('#screenshotBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  await expect(rows).toHaveCount(2);
+  const expected = [
+    await rowDownloadName(page, 0),
+    await rowDownloadName(page, 1),
+  ];
+  expect(new Set(expected).size).toBe(2);
+
+  const seen: Download[] = [];
+  page.on('download', (d) => seen.push(d));
+
+  await page.click('#downloadAllBtn');
+  // The gallery says what it is doing rather than firing N downloads silently.
+  await expect(page.locator('#toastText')).toHaveText('Downloading 2 takes');
+
+  // The two downloads are spaced by design (browsers throttle parallel ones),
+  // so wait for both to arrive rather than sampling too early.
+  await expect
+    .poll(() => seen.map((d) => d.suggestedFilename()).sort())
+    .toEqual([...expected].sort());
+  for (const download of seen) await expectTakePng(download);
 });
