@@ -198,6 +198,39 @@ describe('markup contract', () => {
     ).toEqual([]);
   });
 
+  it('keeps a button aria-label containing its visible label', () => {
+    // The gallery's sort toggle shows the order the rows are in - "Newest
+    // first" / "Oldest first" - but wore aria-label="Toggle sort order". An
+    // aria-label REPLACES the content in the accessibility tree (the CDP AX
+    // name computation marks the contents source superseded), so the one bit
+    // of state the button exists to convey - which order is active - was
+    // never announced, in either state. WCAG 2.5.3 (Label in Name) wants the
+    // opposite of what happened here: an overriding name must still contain
+    // the visible label, so "Toggle sort order (Newest first)" is the shape
+    // that keeps both the action and the state.
+    //
+    // The check is every button that carries both an aria-label and visible
+    // text, so the next label that overrides its own text fails here too.
+    // Icon-only buttons (aria-label over an svg) have no text and skip it.
+    const offenders: string[] = [];
+    for (const m of html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
+      const [, attrs, inner] = m;
+      const label = /aria-label="([^"]*)"/.exec(attrs)?.[1];
+      if (!label) continue;
+      const text = inner
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!text) continue;
+      if (!label.toLowerCase().includes(text.toLowerCase()))
+        offenders.push(`"${text}" not in aria-label "${label}"`);
+    }
+    expect(
+      offenders,
+      'an aria-label that drops the visible label hides it from screen readers'
+    ).toEqual([]);
+  });
+
   it('keeps the preview chrome readable over bright media', () => {
     // The close button and the prev/next chevrons float over the viewer, and
     // at narrow and short viewports the media (capped at 92vw) runs right

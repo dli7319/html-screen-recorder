@@ -270,7 +270,16 @@ export class GalleryView {
       b.classList.toggle('is-active', active);
       b.setAttribute('aria-pressed', String(active));
     }
-    this.sortBtn.textContent = this.sortAsc ? 'Oldest first' : 'Newest first';
+    // The sort button's text names the order the rows are in NOW. Its
+    // accessible name has to keep that exact text inside it (WCAG 2.5.3: the
+    // name must contain the visible label) while still saying what the button
+    // does - a bare "Toggle sort order" name superseded the visible label in
+    // the accessibility tree, so a screen reader never heard which order was
+    // active, in either state. Both halves are rewritten from the one string
+    // so the name can never drift from the label it must contain.
+    const order = this.sortAsc ? 'Oldest first' : 'Newest first';
+    this.sortBtn.textContent = order;
+    this.sortBtn.setAttribute('aria-label', `Toggle sort order (${order})`);
   }
 
   private onSortToggle = () => {
