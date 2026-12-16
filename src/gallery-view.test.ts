@@ -1116,14 +1116,27 @@ describe('GalleryView filter and sort', () => {
 
     // Newest first by default.
     expect(rows()[0].textContent).toContain('late.webm');
+    // The visible label names the current order, and the accessible name must
+    // contain it (WCAG 2.5.3) while still saying what the button does - a bare
+    // "Toggle sort order" name superseded the label in the accessibility tree
+    // and left the state unannounced in both directions.
+    expect($('sortTakesBtn').getAttribute('aria-label')).toBe(
+      'Toggle sort order (Newest first)'
+    );
 
     ($('sortTakesBtn') as HTMLButtonElement).click();
     expect(rows()[0].textContent).toContain('early.webm');
     expect($('sortTakesBtn').textContent).toContain('Oldest');
+    expect($('sortTakesBtn').getAttribute('aria-label')).toBe(
+      'Toggle sort order (Oldest first)'
+    );
 
     ($('sortTakesBtn') as HTMLButtonElement).click();
     expect(rows()[0].textContent).toContain('late.webm');
     expect($('sortTakesBtn').textContent).toContain('Newest');
+    expect($('sortTakesBtn').getAttribute('aria-label')).toBe(
+      'Toggle sort order (Newest first)'
+    );
   });
 
   it('restores the filter and sort the user last chose', () => {
@@ -1156,6 +1169,10 @@ describe('GalleryView filter and sort', () => {
     expect(rows().length).toBe(2);
     expect(rows()[0].textContent).toContain('early.png');
     expect($('sortTakesBtn').textContent).toContain('Oldest');
+    // A restored order must reach the accessible name too, not just the label.
+    expect($('sortTakesBtn').getAttribute('aria-label')).toBe(
+      'Toggle sort order (Oldest first)'
+    );
     expect(
       document
         .querySelector('.filter-chip[data-filter="screenshot"]')

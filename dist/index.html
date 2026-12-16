@@ -313,7 +313,14 @@
           -->
           <input id="takeSearch" type="search" class="takes-search" placeholder="Search filename"
             aria-label="Search takes by filename" autocomplete="off" spellcheck="false" />
-          <button id="sortTakesBtn" type="button" class="sort-btn" aria-label="Toggle sort order">
+          <!-- The button's text names the order the rows are in NOW. Its
+               accessible name must keep that exact text inside it (WCAG 2.5.3)
+               while still saying what the button does - a bare
+               aria-label="Toggle sort order" superseded the visible label in
+               the accessibility tree, so the current order was never
+               announced. GalleryView keeps the name in step when the order
+               flips. -->
+          <button id="sortTakesBtn" type="button" class="sort-btn" aria-label="Toggle sort order (Newest first)">
             Newest first
           </button>
         </div>
