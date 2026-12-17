@@ -1335,6 +1335,25 @@ describe('GalleryView search', () => {
       ).classList.contains('hidden')
     ).toBe(false);
   });
+
+  it('focusSearch puts the keyboard in the search box', () => {
+    render();
+    add('screenshot', 'one.png');
+
+    view.focusSearch();
+
+    expect(document.activeElement).toBe($('takeSearch'));
+  });
+
+  it('focusSearch is inert while the gallery is empty', () => {
+    // The search box rides the tools strip, which steps aside with the takes:
+    // focusing a hidden control would leave the press answering nothing.
+    render();
+
+    view.focusSearch();
+
+    expect(document.activeElement).not.toBe($('takeSearch'));
+  });
 });
 
 describe('GalleryView preview follows the visible rows', () => {

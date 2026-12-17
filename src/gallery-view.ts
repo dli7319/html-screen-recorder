@@ -321,6 +321,22 @@ export class GalleryView {
   }
 
   /**
+   * Send the keyboard straight to the name search - the `/` shortcut's whole
+   * job.
+   *
+   * The tools strip (search box included) steps aside while the gallery is
+   * empty, and a search with nothing behind it is not worth stealing the
+   * keystroke for - so the press is honoured only while the box is actually
+   * on screen. Focusing also scrolls the box into view, so the caret appears
+   * where the eye already is.
+   */
+  focusSearch(): void {
+    if (this.tools.classList.contains('hidden')) return;
+    this.search.focus();
+    this.search.scrollIntoView({ block: 'nearest' });
+  }
+
+  /**
    * Point the user at one take: bring its row into view and mark it fresh.
    *
    * This is the "View" half of the saved-take confirmation - the toast says a
