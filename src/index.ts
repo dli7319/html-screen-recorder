@@ -175,6 +175,9 @@ bindShortcuts(
       if (recorder.isActive()) stopRecording();
     },
     onScreenshot: captureScreenshot,
+    // `/` hands the keyboard to the takes search - one key to the filter box,
+    // matching the search-on-slash convention of GitHub and Gmail.
+    onSearch: () => gallery.focusSearch(),
     onCancel: cancelCountdown,
     // `?` toggles the sheet, but only against the plain backdrop: while the
     // preview or the drawer owns the screen the keystroke is theirs to ignore,

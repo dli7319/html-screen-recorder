@@ -7,9 +7,10 @@
  *   P      pause / resume
  *   S      stop recording
  *   Shift+S  capture a still frame
+ *   /      focus the takes search box
  *   ?      toggle the keyboard shortcuts sheet
  *
- * Plain letters only - modifiers are ignored so browser and OS shortcuts keep
+ * Plain keys only - modifiers are ignored so browser and OS shortcuts keep
  * working - and nothing fires while the user is typing in a text field. A
  * control that merely takes focus (a checkbox, a volume fader) is not typing;
  * see isTypingTarget for where that line is drawn.
@@ -21,9 +22,11 @@
  *
  * Two things can own the keyboard ahead of these shortcuts: a form control
  * being typed into, and a modal dialog being open. The dialog gate covers the
- * actions that would start something new (record, screenshot) so a review of
- * an old take cannot fire up a capture behind the dialog; the keys that only
- * steer a capture already in flight (pause, stop, cancel) stay live.
+ * actions that would reach past it - starting something new (record,
+ * screenshot) or jumping focus to a control behind it (search) - so a review
+ * of an old take cannot fire up a capture or steal focus from behind the
+ * dialog; the keys that only steer a capture already in flight (pause, stop,
+ * cancel) stay live.
  *
  * Escape is the one key that belongs to the page as much as to the cancel
  * command: a text field clears itself on it, a dialog closes on it. So it is
@@ -33,7 +36,7 @@
  */
 
 export type ShortcutAction =
-  'record' | 'pause' | 'stop' | 'screenshot' | 'cancel' | 'help';
+  'record' | 'pause' | 'stop' | 'screenshot' | 'search' | 'cancel' | 'help';
 
 /**
  * One row of the keyboard shortcuts sheet: the keys to press, what they do,
@@ -57,6 +60,7 @@ export const SHORTCUT_DOCS: readonly ShortcutDoc[] = [
   { keys: 'P', action: 'pause', label: 'Pause or resume the recording' },
   { keys: 'S', action: 'stop', label: 'Stop recording' },
   { keys: 'Shift+S', action: 'screenshot', label: 'Capture a screenshot' },
+  { keys: '/', action: 'search', label: 'Focus the takes search box' },
   { keys: 'Escape', action: 'cancel', label: 'Cancel a running countdown' },
   { keys: '?', action: 'help', label: 'Show or hide this sheet' },
 ];
@@ -157,6 +161,11 @@ export function matchShortcut(event: ShortcutEvent): ShortcutAction | null {
       // dialog check below: pressing it while the sheet is open is how the
       // sheet gets closed again.
       return 'help';
+    case '/':
+      // The one-key search convention (GitHub, Gmail): jump straight to the
+      // takes filter. Note '?' - Shift+/ on most layouts - is already the help
+      // sheet above, so this only takes the unshifted key.
+      return 'search';
     default:
       return null;
   }
@@ -167,6 +176,8 @@ export interface ShortcutHandlers {
   onPause?: () => void;
   onStop?: () => void;
   onScreenshot?: () => void;
+  /** Send the keyboard to the takes search box. */
+  onSearch?: () => void;
   /** Abort whatever is pending, e.g. a countdown. */
   onCancel?: () => void;
   /** Toggle the keyboard shortcuts sheet. */
@@ -199,6 +210,9 @@ export interface ShortcutOptions {
 const DIALOG_GATED: ReadonlySet<ShortcutAction> = new Set([
   'record',
   'screenshot',
+  // Reaches past the dialog to a control behind it: focus must stay with
+  // whatever the dialog is showing.
+  'search',
 ]);
 
 /** Bind the shortcuts and return an unsubscribe function. */
@@ -237,6 +251,9 @@ export function bindShortcuts(
         break;
       case 'screenshot':
         handlers.onScreenshot?.();
+        break;
+      case 'search':
+        handlers.onSearch?.();
         break;
       case 'cancel':
         handlers.onCancel?.();

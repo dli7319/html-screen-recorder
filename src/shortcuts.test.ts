@@ -68,6 +68,12 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('?', { shiftKey: true }))).toBe('help');
   });
 
+  it('maps / to the takes search', () => {
+    // The unshifted key only: Shift+/ resolves to '?', which is the help
+    // sheet, so the search claim belongs to the bare key alone.
+    expect(matchShortcut(key('/'))).toBe('search');
+  });
+
   it('treats the auto-repeats of a held key as no key at all', () => {
     // One press, one action: a held R must not re-fire Record (which would
     // cancel the countdown the first press just started), a held P must not
@@ -100,6 +106,8 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('r', { target: input }))).toBeNull();
     expect(matchShortcut(key('s', { target: input }))).toBeNull();
     expect(matchShortcut(key('?', { target: input }))).toBeNull();
+    // A '/' typed into the search box it focuses must stay a '/'.
+    expect(matchShortcut(key('/', { target: input }))).toBeNull();
 
     const textarea = document.createElement('textarea');
     expect(matchShortcut(key('p', { target: textarea }))).toBeNull();
@@ -116,6 +124,7 @@ describe('matchShortcut', () => {
     checkbox.type = 'checkbox';
     expect(matchShortcut(key('r', { target: checkbox }))).toBe('record');
     expect(matchShortcut(key('?', { target: checkbox }))).toBe('help');
+    expect(matchShortcut(key('/', { target: checkbox }))).toBe('search');
 
     const fader = document.createElement('input');
     fader.type = 'range';
@@ -429,6 +438,30 @@ describe('bindShortcuts', () => {
     expect(onHelp).toHaveBeenCalledOnce();
   });
 
+  it('dispatches search on /', () => {
+    const onSearch = vi.fn();
+    bind({ onSearch });
+
+    press({ key: '/' });
+    expect(onSearch).toHaveBeenCalledOnce();
+  });
+
+  it('does not reach past a dialog to the search box', () => {
+    // Search is dialog-gated like Record and Screenshot: it moves focus to a
+    // control behind the dialog, and the dialog owns the keyboard until it
+    // closes.
+    const onSearch = vi.fn();
+    let dialogOpen = true;
+    bind({ onSearch }, { isDialogOpen: () => dialogOpen });
+
+    press({ key: '/' });
+    expect(onSearch).not.toHaveBeenCalled();
+
+    dialogOpen = false;
+    press({ key: '/' });
+    expect(onSearch).toHaveBeenCalledOnce();
+  });
+
   it('lets the help toggle work while a dialog is open', () => {
     // The sheet must be closable from the keyboard while it is up - it is a
     // dialog itself - so unlike Record and Screenshot the key is never
@@ -464,6 +497,7 @@ describe('SHORTCUT_DOCS', () => {
           'pause',
           'stop',
           'screenshot',
+          'search',
           'cancel',
           'help',
         ] as ShortcutAction[]
