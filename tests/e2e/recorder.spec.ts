@@ -1083,8 +1083,20 @@ test('says when a take cannot be cached instead of promising it survives', async
   await expect(row.locator('.take-expiry')).toHaveText(
     "Won't survive a reload"
   );
-  // ...and the toast says so out loud, because the row sits below the fold.
-  await expect(page.locator('#toastText')).toContainText('Could not cache');
+  // ...and the toast says so out loud, because the row sits below the fold -
+  // while KEEPING the capture's own confirmation and its View jump. The bad
+  // news used to replace "Saved ... to Takes" wholesale, which answered "is
+  // it safe?" but threw away "where did my clip go?" at the one moment the
+  // user goes looking for the take.
+  await expect(page.locator('#toastText')).toContainText('Saved ');
+  await expect(page.locator('#toastText')).toContainText(
+    "to Takes, but it won't survive a reload."
+  );
+  // The View action rides the bad news too, and it still walks to the row.
+  await expect(page.locator('#toastAction')).toHaveText('View');
+  await expect(page.locator('#toastAction')).toBeVisible();
+  await page.click('#toastAction');
+  await expect(page.locator('#takeList .take-row.is-fresh')).toHaveCount(1);
 
   // Honest all the way through: nothing comes back on a reload.
   await page.reload();

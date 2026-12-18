@@ -248,6 +248,11 @@ function shortName(filename: string): string {
   return filename.length > 32 ? `${filename.slice(0, 31)}…` : filename;
 }
 
+/** The "View" toast action: walk the user to the take's row in the gallery. */
+function viewAction(take: Take) {
+  return { label: 'View', onClick: () => gallery.reveal(take.id) };
+}
+
 /**
  * Confirm a take landed and offer the jump to it.
  *
@@ -259,10 +264,7 @@ function shortName(filename: string): string {
  * removal confirmations shorten them.
  */
 function announceSaved(take: Take): void {
-  showToast(`Saved ${shortName(take.filename)} to Takes`, {
-    label: 'View',
-    onClick: () => gallery.reveal(take.id),
-  });
+  showToast(`Saved ${shortName(take.filename)} to Takes`, viewAction(take));
 }
 
 /**
@@ -270,12 +272,17 @@ function announceSaved(take: Take): void {
  *
  * The take itself is fine - listed, playable, downloadable - but it will be
  * gone on the next reload, and the only other trace of that is the row's
- * warning label. So this rides the toast the capture already earned, with the
- * bad news rather than silence.
+ * warning label. So the bad news joins the capture's own confirmation in the
+ * same toast, rather than replacing it: one message that says both halves -
+ * "it is in Takes" and "it will not survive a reload" - and keeps the View
+ * jump. Replacing the confirmation outright answered "is it safe?" but threw
+ * away "where did my clip go?" - and with it the View action - at exactly the
+ * moment the user is most likely to go looking for the take.
  */
 function announceNotCached(take: Take): void {
   showToast(
-    `Could not cache ${shortName(take.filename)}. It won't survive a reload.`
+    `Saved ${shortName(take.filename)} to Takes, but it won't survive a reload.`,
+    viewAction(take)
   );
 }
 
