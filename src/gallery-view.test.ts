@@ -617,6 +617,58 @@ describe('GalleryView action feedback', () => {
     vi.useRealTimers();
   });
 
+  it('an armed Clear is discarded by any other gallery action', () => {
+    render();
+    addOne();
+    const clear = $('clearTakesBtn') as HTMLButtonElement;
+
+    clear.click();
+    expect(clear.textContent).toBe('Confirm clear?');
+
+    // The user moved on to something else: the destructive confirm must not
+    // outlive it, or the next stray click wipes the whole gallery.
+    $('sortTakesBtn').click();
+
+    expect(clear.textContent).toBe('Clear');
+    expect(clear.classList.contains('is-armed')).toBe(false);
+  });
+
+  it('an armed Clear is discarded by a keystroke that is not its confirm', () => {
+    render();
+    addOne();
+    const clear = $('clearTakesBtn') as HTMLButtonElement;
+
+    clear.click();
+    expect(clear.textContent).toBe('Confirm clear?');
+
+    // No click anywhere - a shortcut key or a search keystroke is just as much
+    // "the user moved on" as a click is.
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'r', bubbles: true })
+    );
+
+    expect(clear.textContent).toBe('Clear');
+    expect(clear.classList.contains('is-armed')).toBe(false);
+  });
+
+  it('a keystroke on the armed button itself still confirms the clear', () => {
+    render();
+    addOne();
+    const clear = $('clearTakesBtn') as HTMLButtonElement;
+
+    clear.click();
+    // Enter on the focused button: the keydown is part of the confirm, so the
+    // arm must survive it - and the click it produces clears.
+    clear.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+    );
+    expect(clear.textContent).toBe('Confirm clear?');
+
+    clear.click();
+    expect($('takeList').children.length).toBe(0);
+    expect($('toastText').textContent).toBe('Cleared 1 take');
+  });
+
   it('removing a take reports it in the toast', () => {
     render();
     addOne();

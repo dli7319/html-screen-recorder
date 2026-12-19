@@ -39,7 +39,8 @@ export class GalleryView {
   private expiryTimer: number | undefined;
   /** "Clear" is destructive and had no guard, so its click is two-step: the
    *  first arms it ("Confirm clear?"), the second acts. Armed reverts after a
-   *  beat or on any other action so a stray half-click can't linger. */
+   *  beat or on any other action so a stray half-click can't linger - see
+   *  onOtherActivity for what counts as "any other action". */
   private clearArmed = false;
   private clearTimer: number | undefined;
   private readonly clearLabel = 'Clear';
@@ -109,6 +110,9 @@ export class GalleryView {
     }
     this.sortBtn.addEventListener('click', this.onSortToggle);
     this.search.addEventListener('input', this.onSearchInput);
+    // Any press elsewhere discards an armed Clear confirm (see onOtherActivity).
+    document.addEventListener('click', this.onOtherActivity);
+    document.addEventListener('keydown', this.onOtherActivity);
     this.preview.bind();
 
     // Expiry labels are the one piece of row text that goes stale on its own:
@@ -136,6 +140,8 @@ export class GalleryView {
     }
     this.sortBtn.removeEventListener('click', this.onSortToggle);
     this.search.removeEventListener('input', this.onSearchInput);
+    document.removeEventListener('click', this.onOtherActivity);
+    document.removeEventListener('keydown', this.onOtherActivity);
     this.preview.unbind();
     if (this.expiryTimer !== undefined) {
       window.clearInterval(this.expiryTimer);
@@ -212,6 +218,27 @@ export class GalleryView {
     this.clearBtn.textContent = this.clearLabel;
     this.clearBtn.classList.remove('is-armed');
   }
+
+  /**
+   * Any interaction that is NOT the armed confirm itself drops the arm.
+   *
+   * A click or keypress anywhere else - a filter chip, a row's Remove, a
+   * shortcut, a search keystroke - means the user has moved on to some other
+   * job, and a danger-tinted "Confirm clear?" left standing over that is a
+   * trap for the next stray click: it would wipe the gallery when the user
+   * meant something else entirely. The press ON the button is what keeps the
+   * arm alive - the second (confirming) click, or Enter/Space on it - so the
+   * two-step flow is untouched. Document-level, because the confirm must die
+   * even for activity outside the gallery strip: the preview dialog, the
+   * settings drawer, the session bar. The 4-second timer still stands as the
+   * backstop for anything that is neither (see armClear).
+   */
+  private onOtherActivity = (e: Event) => {
+    if (!this.clearArmed) return;
+    const target = e.target as Node | null;
+    if (target && this.clearBtn.contains(target)) return;
+    this.disarmClear();
+  };
 
   /** Set the list filter from a chip's `data-filter`, then re-render. */
   private onFilterClick = (e: Event) => {
