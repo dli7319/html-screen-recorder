@@ -19,6 +19,7 @@ const PREVIEW_MARKUP = `
     <div id="previewScrim"></div>
     <div id="previewModal">
       <strong id="previewTitle"></strong>
+      <p id="previewMeta"></p>
       <input id="previewRenameInput" />
       <button id="previewCopy"></button>
       <button id="previewFrame"></button>
@@ -124,6 +125,25 @@ describe('TakePreview.open', () => {
     const video = media().querySelector('video') as HTMLVideoElement;
     expect(video.getAttribute('poster')).toBe(store.list()[0].thumbnailUrl);
     expect($('previewTitle').textContent).toBe('clip.webm');
+  });
+
+  it('shows the take facts under its filename', () => {
+    setup();
+    store.add({
+      kind: 'recording',
+      blob: new Blob(['vid']),
+      filename: 'clip.webm',
+      formatName: 'VP9',
+      durationMs: 83_000,
+      createdAt: new Date(2026, 10, 17, 14, 32).getTime(),
+    });
+
+    preview.open(store.list()[0]);
+
+    // Length first, then size and container - the same facts line the gallery
+    // row carries (takeFacts). The day words belong to formatWhen, pinned
+    // there, so they are only asked to be present here.
+    expect($('previewMeta').textContent).toMatch(/^01:23 · 3 B · VP9 · /);
   });
 
   it('replaces rather than stacks when opened again', () => {
@@ -444,6 +464,20 @@ describe('TakePreview navigation', () => {
     expect($('previewCounter').textContent).toBe('2 / 2');
     expect(($('previewPrev') as HTMLButtonElement).disabled).toBe(false);
     expect(($('previewNext') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps the facts line with the take it steps to', () => {
+    // The facts identify the take as much as the filename does; stepping
+    // without them would caption the new take with the old one's numbers.
+    setup();
+    addRecording();
+    addScreenshot();
+    preview.open(store.list()[0]);
+
+    expect($('previewMeta').textContent).toContain('PNG');
+
+    ($('previewNext') as HTMLButtonElement).click();
+    expect($('previewMeta').textContent).toContain('VP9');
   });
 
   it('steps with the arrow keys', () => {

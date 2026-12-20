@@ -128,6 +128,35 @@ export function formatWhen(
 }
 
 /**
+ * The facts a take carries wherever it is named:
+ * `01:23 · 4.5 MB · WebM · Today, 14:32` - length and size first, then the
+ * container, then when it happened. A screenshot has no length, so its line
+ * starts at the size.
+ *
+ * One function for both places that caption a take (the gallery row and the
+ * preview dialog) so the two can never disagree about what a take is. The
+ * order is deliberate: the when rides last so it reads as the line's
+ * qualifier, and the duration stays the first clock in the line - the e2e
+ * specs measure a clip's length by the first mm:ss in this text.
+ */
+export function takeFacts(
+  take: {
+    size: number;
+    durationMs?: number;
+    formatName: string;
+    createdAt: number;
+  },
+  now: number = Date.now()
+): string {
+  const parts = [formatBytes(take.size)];
+  if (take.durationMs !== undefined) {
+    parts.unshift(formatDuration(take.durationMs));
+  }
+  parts.push(take.formatName, formatWhen(take.createdAt, now));
+  return parts.filter(Boolean).join(' · ');
+}
+
+/**
  * The tone an expiry label should take: a take about to vanish (or gone) must
  * stand out from one with weeks left. Returns a modifier class for the label,
  * or '' for the calm default.

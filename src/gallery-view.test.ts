@@ -23,6 +23,7 @@ const GALLERY_MARKUP = `
     <div id="previewScrim"></div>
     <div id="previewModal">
       <strong id="previewTitle"></strong>
+      <p id="previewMeta"></p>
       <input id="previewRenameInput" />
       <button id="previewCopy"></button>
       <button id="previewFrame"></button>
