@@ -7,13 +7,7 @@ import {
   setGallerySort,
   type GalleryFilter,
 } from './preferences';
-import {
-  formatBytes,
-  formatDuration,
-  formatExpiry,
-  formatWhen,
-  expiryTone,
-} from './format';
+import { formatBytes, formatExpiry, expiryTone, takeFacts } from './format';
 import { downloadBlob } from './screenshot';
 import { TakePreview } from './preview-modal';
 import { showToast } from './toast';
@@ -509,17 +503,9 @@ export class GalleryView {
 
     const meta = document.createElement('p');
     meta.className = 'text-xs text-gray-500 dark:text-gray-400';
-    // "01:23 · 4.5 MB · WebM · Today, 14:32": what it is, then when it
-    // happened. The when rides last so it reads as the row's qualifier, and
-    // so the duration stays the first clock in the line - the e2e specs
-    // measure the length by the first mm:ss in this text.
-    meta.textContent = [
-      this.describeTake(take),
-      take.formatName,
-      formatWhen(take.createdAt),
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    // "01:23 · 4.5 MB · WebM · Today, 14:32": the same facts line the preview
+    // caption shows, built in one place (takeFacts) so the two cannot drift.
+    meta.textContent = takeFacts(take);
 
     // "Expires in 29 days" and friends: the retention window applied to when
     // this take was made. The hook is data-*, not a class, so refreshExpiries()
@@ -590,15 +576,6 @@ export class GalleryView {
 
     row.append(icon, detail, actions);
     return row;
-  }
-
-  /** Length and size for a recording, just size for a screenshot. */
-  private describeTake(take: Take): string {
-    const parts = [formatBytes(take.size)];
-    if (take.durationMs !== undefined) {
-      parts.unshift(formatDuration(take.durationMs));
-    }
-    return parts.join(' · ');
   }
 
   /**

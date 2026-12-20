@@ -1,5 +1,6 @@
 import { Take, TakeStore } from './takes';
 import { frameFilename, renameFilename } from './filename';
+import { takeFacts } from './format';
 import {
   canCopyImages,
   captureFrame,
@@ -45,6 +46,8 @@ export class TakePreview {
   private scrim: HTMLElement;
   private modal: HTMLElement;
   private title: HTMLElement;
+  /** The take's facts line, under the caption - see takeFacts(). */
+  private meta: HTMLElement;
   private mediaSlot: HTMLElement;
   private downloadBtn: HTMLButtonElement;
   private copyBtn: HTMLButtonElement;
@@ -92,6 +95,7 @@ export class TakePreview {
     this.scrim = this.require('#previewScrim');
     this.modal = this.require('#previewModal');
     this.title = this.require('#previewTitle');
+    this.meta = this.require('#previewMeta');
     this.mediaSlot = this.require('#previewMedia');
     this.downloadBtn = this.require('#previewDownload') as HTMLButtonElement;
     this.copyBtn = this.require('#previewCopy') as HTMLButtonElement;
@@ -164,6 +168,7 @@ export class TakePreview {
     this.cancelRename();
 
     this.title.textContent = take.filename;
+    this.meta.textContent = takeFacts(take);
     this.modal.setAttribute('aria-label', take.filename);
 
     if (take.kind === 'recording') {
@@ -511,6 +516,9 @@ export class TakePreview {
     }
     const video = this.mediaSlot.querySelector('video');
     if (video && take.thumbnailUrl) video.poster = take.thumbnailUrl;
+    // The facts line re-reads the current record: a thumbnail landing replaces
+    // the take object, and the caption must keep naming the one on screen.
+    this.meta.textContent = takeFacts(take);
     // A neighbour may have been removed/added, shifting position and count.
     this.updateNav();
   };

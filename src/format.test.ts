@@ -5,6 +5,7 @@ import {
   formatExpiry,
   expiryTone,
   formatWhen,
+  takeFacts,
 } from './format';
 
 describe('formatBytes', () => {
@@ -204,5 +205,59 @@ describe('formatWhen', () => {
 
   it('tolerates non-finite input without printing NaN', () => {
     expect(formatWhen(NaN, at(11, 17, 12, 0))).toBe('');
+  });
+});
+
+describe('takeFacts', () => {
+  // Local-time stamps like the formatWhen cases, so the day words depend only
+  // on the pair and the assertions hold in any timezone.
+  const at = (m: number, d: number, h: number, min: number, y = 2026) =>
+    new Date(y, m - 1, d, h, min).getTime();
+
+  it('reads a recording as length, size, container, then when', () => {
+    expect(
+      takeFacts(
+        {
+          size: 4_718_592,
+          durationMs: 83_000,
+          formatName: 'VP9',
+          createdAt: at(11, 17, 14, 32),
+        },
+        at(11, 17, 23, 59)
+      )
+    ).toBe('01:23 · 4.5 MB · VP9 · Today, 14:32');
+  });
+
+  it('starts a screenshot at its size - it has no length', () => {
+    expect(
+      takeFacts(
+        { size: 842, formatName: 'PNG', createdAt: at(11, 17, 14, 32) },
+        at(11, 17, 23, 59)
+      )
+    ).toBe('842 B · PNG · Today, 14:32');
+  });
+
+  it('shows a zero length rather than dropping it', () => {
+    // A clip cut short is still a clip; the length is what says so.
+    expect(
+      takeFacts(
+        {
+          size: 1_048_576,
+          durationMs: 0,
+          formatName: 'MP4',
+          createdAt: at(11, 17, 14, 32),
+        },
+        at(11, 17, 23, 59)
+      )
+    ).toBe('00:00 · 1.0 MB · MP4 · Today, 14:32');
+  });
+
+  it('drops the container when a take has none to name', () => {
+    expect(
+      takeFacts(
+        { size: 842, formatName: '', createdAt: at(11, 17, 14, 32) },
+        at(11, 17, 23, 59)
+      )
+    ).toBe('842 B · Today, 14:32');
   });
 });

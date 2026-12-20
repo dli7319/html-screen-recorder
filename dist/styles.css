@@ -1811,6 +1811,24 @@ kbd {
     white-space: nowrap;
 }
 
+/* The take's facts under its name - length, size, container, when - the same
+   line the gallery row carries (takeFacts in format.ts), so paging through
+   takes says what each one is without going back to the list. One step
+   quieter than the caption; the preview scrim is a near-solid field (see
+   .preview-scrim), so plain text reads cleanly on it. Clips to one line like
+   the caption, and like it never declares `display` - the hidden/shown swap
+   between caption and rename field is what moves that slot in and out. */
+.preview-meta {
+    margin: 0;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: rgba(255, 255, 255, 0.62);
+    max-width: min(92vw, 720px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 /* The rename field standing in for the caption it edits. Same type and slot
    as .preview-title so nothing below it moves when the edit starts; the
    surface is the same translucent light-on-scrim treatment as .preview-ghost.
