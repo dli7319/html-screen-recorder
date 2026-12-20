@@ -555,6 +555,14 @@
           <!-- The rename field takes the caption's exact slot while it is up,
                so the actions below never jump. -->
           <p id="previewTitle" class="preview-title"></p>
+          <!-- What the take is, in the same words its gallery row uses
+               (takeFacts in format.ts): length, size, container, when. The
+               filename alone says little when paging through takes with the
+               arrows, and going back to the list to find out defeats the
+               dialog. A line of its own, not part of the caption: long
+               filenames ellipsize in the caption, and the facts must not be
+               pushed off with them. -->
+          <p id="previewMeta" class="preview-meta"></p>
           <input id="previewRenameInput" class="preview-rename hidden" type="text"
             aria-label="Take filename" autocomplete="off" spellcheck="false" />
         </div>
