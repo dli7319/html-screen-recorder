@@ -1388,6 +1388,111 @@ test('shortcuts stay live while a session-bar control has focus', async ({
   await expect(page.locator('body')).toHaveAttribute('data-shortcuts', 'open');
 });
 
+test('the shortcuts sheet shows the documented keys and returns focus to its invoker', async ({
+  page,
+}) => {
+  await page.goto('/');
+
+  // Opened from the header button, the sheet carries the same dialog state the
+  // shortcut layer's gate reads - a sheet the gate cannot see would let Record
+  // fire behind it.
+  await page.click('#shortcutsBtn');
+  await expect(page.locator('body')).toHaveAttribute('data-shortcuts', 'open');
+  await expect(page.locator('#shortcutsModal')).toBeVisible();
+  await expect(page.locator('#shortcutsBtn')).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  );
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe(
+    'closeShortcuts'
+  );
+
+  // The rows are drawn from the one shortcut table: a row per documented
+  // shortcut, each carrying its key caps and what the keys do.
+  const rows = page.locator('#shortcutRows .shortcut-row');
+  await expect(rows).toHaveCount(7);
+  await expect(rows.first().locator('kbd')).toHaveText(['R']);
+  await expect(rows.first().locator('.shortcut-desc')).toHaveText(
+    'Start recording'
+  );
+  const shotRow = rows.filter({ hasText: 'Capture a screenshot' });
+  await expect(shotRow).toHaveCount(1);
+  await expect(shotRow.locator('kbd')).toHaveText(['Shift', 'S']);
+
+  // Escape closes the sheet and puts the keyboard back where it opened from.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-shortcuts',
+    'closed'
+  );
+  await expect(page.locator('#shortcutsModal')).toBeHidden();
+  await expect(page.locator('#shortcutsBtn')).toHaveAttribute(
+    'aria-expanded',
+    'false'
+  );
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe(
+    'shortcutsBtn'
+  );
+
+  // ? toggles the same sheet from the keyboard, and the invoker focus rule
+  // holds for that path too - even though no button was pressed.
+  await page.keyboard.press('?');
+  await expect(page.locator('body')).toHaveAttribute('data-shortcuts', 'open');
+  await page.keyboard.press('?');
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-shortcuts',
+    'closed'
+  );
+  expect(await page.evaluate(() => document.activeElement?.id)).toBe(
+    'shortcutsBtn'
+  );
+});
+
+test('the capture keys stay inert while the shortcuts sheet is open', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+  await page.click('#shareBtn');
+  await expect(page.locator('#statusText')).toHaveText('Sharing');
+
+  // A key press is not a click: wait for the first frame so an ungated
+  // Shift+S would really land a take - otherwise the count below would pass
+  // even with the gate broken (captureFrame keeps nothing without a frame).
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const video = document.getElementById(
+          'videoPreview'
+        ) as HTMLVideoElement | null;
+        return video?.videoWidth ?? 0;
+      })
+    )
+    .toBeGreaterThan(0);
+
+  // With the sheet up, the keys that would start something new go inert: R
+  // must not start a recording and Shift+S must not take a still. The wait is
+  // part of the assertion - an ungated capture lands asynchronously.
+  await page.keyboard.press('?');
+  await expect(page.locator('body')).toHaveAttribute('data-shortcuts', 'open');
+  await page.keyboard.press('r');
+  await page.keyboard.press('Shift+S');
+  await page.waitForTimeout(600);
+  await expect(page.locator('#statusText')).toHaveText('Sharing');
+  await expect(page.locator('#takeList [data-take-id]')).toHaveCount(0);
+
+  // Closing the sheet hands the keys straight back: the same R records now.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-shortcuts',
+    'closed'
+  );
+  await page.keyboard.press('r');
+  await expect(page.locator('#statusText')).toHaveText(/^Recording/);
+  await page.click('#stopBtn');
+  await expect(page.locator('#takeList [data-take-id]')).toHaveCount(1);
+});
+
 /**
  * The auto-repeat keydowns a held key delivers. Automation cannot hold a real
  * key past the OS repeat delay, so the exact event the browser would send -
