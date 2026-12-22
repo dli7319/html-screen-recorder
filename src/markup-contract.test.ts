@@ -141,6 +141,22 @@ describe('markup contract', () => {
     ).toBe(true);
   });
 
+  it('announces errors when they appear', () => {
+    // showError() writes a message into #error and reveals it - "Please share
+    // your screen first", a denied picker, a refused microphone - and the
+    // strip carried no live-region semantics, so every one of those fired
+    // silently: a screen reader user was told nothing when a capture failed to
+    // start. role="alert" is the assertive live region for errors (it
+    // interrupts, unlike the toast's polite status), and the node must be in
+    // the markup from load or the reveal announces nothing. An ARIA attribute
+    // dropped in a rewrite re-arms the bug without failing any behaviour test,
+    // so it is pinned here - same shape as the countdown contract above.
+    expect(
+      /id="error"[^>]*role="alert"/.test(html),
+      'the error strip must be an alert live region, or failures are silent'
+    ).toBe(true);
+  });
+
   it('hides the disabled pause button without hiding the preview chevrons', () => {
     // The preview dialog's prev/next chevrons go disabled at the ends of the
     // list, where the design keeps them visible but faded. A generic
