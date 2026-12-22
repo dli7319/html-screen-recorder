@@ -258,7 +258,14 @@
         </div>
       </div>
 
-      <div id="error" class="error hidden"></div>
+      <!-- Error banner. role="alert" is the announcement half: showError()
+           writes the message and reveals the strip, and without a live region
+           that fires silently - a screen reader user pressing R before sharing
+           (or refusing the share picker) got no word that anything went wrong.
+           alert is the assertive role for errors: it interrupts, which is what
+           a failed capture deserves. The node must exist in the DOM from load
+           (it does) or the reveal would announce nothing. -->
+      <div id="error" class="error hidden" role="alert"></div>
 
       <!-- Every recording and screenshot lands here, so a take is never lost by
            making the next one. -->
