@@ -539,6 +539,15 @@
       <div class="preview-stage">
         <div id="previewMedia" class="preview-media"></div>
         <div class="preview-actions">
+          <!-- Which take is on screen, said out loud. The dialog opens and
+               pages by swapping media, caption, facts and counter in place,
+               and every one of those changes fired silently: a screen-reader
+               user stepping with the arrows (or the Prev/Next buttons) had no
+               word that the take had changed, and even the first open only
+               announced the dialog, never which take it held. role="status"
+               (polite) reports the swap without interrupting; TakePreview
+               writes it whenever the take on screen or its position moves. -->
+          <p id="previewAnnounce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
           <p id="previewCounter" class="preview-counter"></p>
           <div class="preview-buttons">
             <button id="previewCopy" type="button" class="preview-ghost hidden">
