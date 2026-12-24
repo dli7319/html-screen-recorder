@@ -157,6 +157,21 @@ describe('markup contract', () => {
     ).toBe(true);
   });
 
+  it('announces which take the preview is showing', () => {
+    // The preview dialog pages by swapping media, caption and counter in
+    // place, and that used to fire silently - a screen-reader user stepping
+    // with the arrows never heard that the take changed. TakePreview writes
+    // the take into #previewAnnounce, which must be a polite live region in
+    // the shipped markup: an ARIA attribute dropped in a rewrite re-arms the
+    // bug without failing any behaviour test (the write still happens, the
+    // announcement does not), so both halves are pinned here.
+    expect(
+      /id="previewAnnounce"[^>]*role="status"/.test(html) &&
+        /id="previewAnnounce"[^>]*aria-live="polite"/.test(html),
+      'the preview must carry a polite status live region or paging is silent'
+    ).toBe(true);
+  });
+
   it('hides the disabled pause button without hiding the preview chevrons', () => {
     // The preview dialog's prev/next chevrons go disabled at the ends of the
     // list, where the design keeps them visible but faded. A generic

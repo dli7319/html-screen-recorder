@@ -34,6 +34,7 @@ const GALLERY_MARKUP = `
       <button id="previewPrev"></button>
       <button id="previewNext"></button>
       <p id="previewCounter"></p>
+      <p id="previewAnnounce"></p>
       <div id="previewMedia"></div>
     </div>
     <div id="toastHost"><span id="toastText"></span><button id="toastAction"></button></div>

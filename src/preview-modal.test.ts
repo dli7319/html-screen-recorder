@@ -30,6 +30,7 @@ const PREVIEW_MARKUP = `
       <button id="previewPrev"></button>
       <button id="previewNext"></button>
       <p id="previewCounter"></p>
+      <p id="previewAnnounce"></p>
       <div id="previewMedia"></div>
     </div>
     <div id="toastHost"><span id="toastText"></span><button id="toastAction"></button></div>
@@ -576,6 +577,106 @@ describe('TakePreview navigation', () => {
 
     ($('previewNext') as HTMLButtonElement).click();
     expect($('previewTitle').textContent).toBe('clip.webm');
+  });
+});
+
+describe('TakePreview announcements', () => {
+  const spoken = () => $('previewAnnounce').textContent;
+
+  it('says which take is on screen and its position when it opens', () => {
+    // The dialog swaps its contents in place, which used to fire silently: a
+    // screen-reader user stepping through takes had no word that anything
+    // changed, and even the first open never said which take it held.
+    setup();
+    addRecording();
+    addScreenshot();
+    preview.open(store.list()[0]); // the screenshot is newest
+
+    expect(spoken()).toBe('Take 1 of 2: shot.png');
+  });
+
+  it('says just the name when the gallery holds one take', () => {
+    // A "1 of 1" position is noise, not information.
+    setup();
+    preview.open(addRecording());
+
+    expect(spoken()).toBe('clip.webm');
+  });
+
+  it('speaks again each time the dialog pages', () => {
+    setup();
+    addRecording();
+    addScreenshot();
+    preview.open(store.list()[0]);
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
+    );
+    expect(spoken()).toBe('Take 2 of 2: clip.webm');
+
+    ($('previewPrev') as HTMLButtonElement).click();
+    expect(spoken()).toBe('Take 1 of 2: shot.png');
+  });
+
+  it('announces the take a removal lands on', () => {
+    setup();
+    addRecording();
+    addScreenshot();
+    preview.open(store.list()[0]); // the screenshot
+
+    ($('previewRemove') as HTMLButtonElement).click();
+
+    // The curate flow steps to the next take; where it landed must be said.
+    expect($('previewTitle').textContent).toBe('clip.webm');
+    expect(spoken()).toBe('clip.webm');
+  });
+
+  it('stays quiet while the same take stays on screen', () => {
+    // A thumbnail landing is not news about which take is showing - a live
+    // region that re-speaks on every store change chatters over the user.
+    setup();
+    const take = addRecording();
+    preview.open(take);
+    const before = spoken();
+
+    store.setThumbnail(take.id, new Blob(['thumb']));
+
+    expect(spoken()).toBe(before);
+  });
+
+  it('leaves a rename to the toast instead of re-speaking the take', () => {
+    setup();
+    preview.open(addScreenshot());
+    const before = spoken();
+
+    ($('previewRename') as HTMLButtonElement).click();
+    const input = $('previewRenameInput') as HTMLInputElement;
+    input.value = 'demo';
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+
+    expect($('toastText').textContent).toBe('Renamed to demo.png');
+    expect(spoken()).toBe(before);
+  });
+
+  it('clears the line on close so the same take speaks again on reopen', () => {
+    // A live region only announces a change: text left standing would make
+    // the next open of the very same take silent.
+    setup();
+    const take = addRecording();
+    preview.open(take);
+    expect(spoken()).toBe('clip.webm');
+
+    ($('previewClose') as HTMLButtonElement).click();
+    expect(spoken()).toBe('');
+
+    preview.open(take);
+    expect(spoken()).toBe('clip.webm');
   });
 });
 

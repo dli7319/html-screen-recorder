@@ -54,6 +54,8 @@ export class TakePreview {
   private frameBtn: HTMLButtonElement;
   private closeBtn: HTMLButtonElement;
   private counter: HTMLElement;
+  /** The dialog's polite live region: which take is on screen, said aloud. */
+  private announce: HTMLElement;
   private prevBtn: HTMLButtonElement;
   private nextBtn: HTMLButtonElement;
   private removeBtn: HTMLButtonElement;
@@ -63,6 +65,13 @@ export class TakePreview {
 
   /** Which take is on screen, if any. */
   private currentId: string | null = null;
+  /**
+   * The last take/position the live region spoke, as `id@idx/total`. Written
+   * only when it changes: a store change that merely lands a thumbnail (or a
+   * rename, whose new name the toast already speaks) must not re-announce the
+   * take the user is still looking at.
+   */
+  private announceKey = '';
   /** True while the rename field is showing and owns the title's slot. */
   private renaming = false;
   /** What had focus before open(), so closing puts the user back. */
@@ -102,6 +111,7 @@ export class TakePreview {
     this.frameBtn = this.require('#previewFrame') as HTMLButtonElement;
     this.closeBtn = this.require('#previewClose') as HTMLButtonElement;
     this.counter = this.require('#previewCounter');
+    this.announce = this.require('#previewAnnounce');
     this.prevBtn = this.require('#previewPrev') as HTMLButtonElement;
     this.nextBtn = this.require('#previewNext') as HTMLButtonElement;
     this.removeBtn = this.require('#previewRemove') as HTMLButtonElement;
@@ -243,6 +253,10 @@ export class TakePreview {
     this.clearMedia();
     this.cancelRename();
     this.currentId = null;
+    // Clear the spoken line too: a live region only announces a change, so
+    // text left standing would make the next open of the SAME take silent.
+    this.announceKey = '';
+    this.announce.textContent = '';
     this.setOpen(false);
     this.releaseTrap?.();
     this.releaseTrap = null;
@@ -487,7 +501,12 @@ export class TakePreview {
     this.open(target, this.opener ?? undefined);
   }
 
-  /** Position in the view, and which way there is left to go. */
+  /**
+   * Position in the view, which way there is left to go, and - through the
+   * dialog's live region - which take is now on screen. updateNav() is the one
+   * place every open, page and removal step funnels through, so the spoken
+   * line cannot drift from the counter it speaks.
+   */
   private updateNav() {
     const list = this.order();
     const idx = list.findIndex((t) => t.id === this.currentId);
@@ -498,6 +517,27 @@ export class TakePreview {
     this.nextBtn.classList.toggle('hidden', !multi);
     this.prevBtn.disabled = idx <= 0;
     this.nextBtn.disabled = idx >= total - 1;
+    this.announceShown(list[idx], idx, total);
+  }
+
+  /**
+   * Speak the take on screen: its name, and its position when there is one.
+   *
+   * The dialog pages by swapping its contents in place, which fired silently -
+   * a screen-reader user stepping with the arrows had no word that anything
+   * had changed. Only a real change of take or position speaks (see
+   * announceKey); with a single take the name alone is said, because a
+   * "1 of 1" position is noise, not information.
+   */
+  private announceShown(take: Take | undefined, idx: number, total: number) {
+    if (!take) return;
+    const key = `${take.id}@${idx}/${total}`;
+    if (key === this.announceKey) return;
+    this.announceKey = key;
+    this.announce.textContent =
+      total > 1
+        ? `Take ${idx + 1} of ${total}: ${take.filename}`
+        : take.filename;
   }
 
   /**
