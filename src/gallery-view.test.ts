@@ -7,7 +7,10 @@ import { hideToast } from './toast';
 const GALLERY_MARKUP = `
   <main>
     <div id="takeList"></div>
-    <p id="takesEmpty"></p>
+    <div id="takesEmpty">
+      <p id="takesEmptyMessage"></p>
+      <button id="takesEmptyAction" type="button"></button>
+    </div>
     <span id="takeCount"></span>
     <button id="downloadAllBtn" disabled></button>
     <button id="clearTakesBtn" disabled></button>
@@ -99,6 +102,26 @@ describe('GalleryView empty state', () => {
 
     store.remove(take.id);
     expect(tools.classList.contains('hidden')).toBe(true);
+  });
+
+  it('keeps the way out of a narrowed view hidden while nothing is narrowed', () => {
+    // "Show all takes" is for a view that matches nothing. A fresh empty
+    // gallery has nothing to widen back to, and a listed row means there is
+    // nothing to escape - the button belongs to neither.
+    render();
+
+    expect($('takesEmptyAction').classList.contains('hidden')).toBe(true);
+
+    const take = store.add({
+      kind: 'recording',
+      blob: new Blob(['a']),
+      filename: 'one.webm',
+      formatName: 'VP9',
+    });
+    expect($('takesEmptyAction').classList.contains('hidden')).toBe(true);
+
+    store.remove(take.id);
+    expect($('takesEmptyAction').classList.contains('hidden')).toBe(true);
   });
 
   it('rejects markup that is missing a piece rather than half-rendering', () => {
@@ -1151,6 +1174,36 @@ describe('GalleryView filter and sort', () => {
     expect(($('clearTakesBtn') as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it('offers one click back to the whole gallery when the filter matches nothing', () => {
+    render();
+    store.add({
+      kind: 'recording',
+      blob: new Blob(['a']),
+      filename: 'one.webm',
+      formatName: 'VP9',
+    });
+
+    clickFilter('screenshot');
+    expect($('takesEmptyAction').classList.contains('hidden')).toBe(false);
+
+    $('takesEmptyAction').click();
+
+    // The rows the filter was hiding are listed again, and the widened view is
+    // the user's own pick - stored like the All chip click it stands in for.
+    expect(rows().length).toBe(1);
+    expect(rows()[0].textContent).toContain('one.webm');
+    expect(localStorage.getItem('html-screen-recorder:galleryFilter')).toBe(
+      'all'
+    );
+    // The button goes away with the dead end it was escaping...
+    expect($('takesEmptyAction').classList.contains('hidden')).toBe(true);
+    // ...and focus lands on the control that now describes the view, not on
+    // the detached button that was just pressed.
+    expect(document.activeElement).toBe(
+      document.querySelector('.filter-chip[data-filter="all"]')
+    );
+  });
+
   it('toggles the sort between newest-first and oldest-first', () => {
     render();
     store.add({
@@ -1346,6 +1399,49 @@ describe('GalleryView search', () => {
     // The bulk actions act on the whole gallery, so they stay enabled.
     expect(($('downloadAllBtn') as HTMLButtonElement).disabled).toBe(false);
     expect(($('clearTakesBtn') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('offers one click back to everything when the query matches nothing', () => {
+    render();
+    add('recording', 'one.webm');
+    add('screenshot', 'two.png');
+
+    type('zzz');
+    expect($('takesEmptyAction').classList.contains('hidden')).toBe(false);
+
+    $('takesEmptyAction').click();
+
+    // Every row is back, the query is gone with the dead end, and the button
+    // that made the jump has nothing left to jump out of.
+    expect(rows().length).toBe(2);
+    expect(($('takeSearch') as HTMLInputElement).value).toBe('');
+    expect($('takesEmptyAction').classList.contains('hidden')).toBe(true);
+  });
+
+  it('drops a narrowed filter along with the query when going back', () => {
+    render();
+    add('recording', 'one.webm');
+    add('screenshot', 'two.png');
+
+    document
+      .querySelector<HTMLButtonElement>(
+        '.filter-chip[data-filter="screenshot"]'
+      )
+      ?.click();
+    type('zzz');
+    expect($('takesEmptyAction').classList.contains('hidden')).toBe(false);
+
+    $('takesEmptyAction').click();
+
+    expect(rows().length).toBe(2);
+    expect(
+      document
+        .querySelector('.filter-chip[data-filter="all"]')
+        ?.classList.contains('is-active')
+    ).toBe(true);
+    expect(localStorage.getItem('html-screen-recorder:galleryFilter')).toBe(
+      'all'
+    );
   });
 
   it('reveal() clears a query that would hide the row it jumps to', () => {

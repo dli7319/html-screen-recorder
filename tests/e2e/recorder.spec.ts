@@ -739,6 +739,45 @@ test('Escape clears the search box instead of being swallowed', async ({
   await expect(rows).toHaveCount(1);
 });
 
+test('the no-match empty state offers one click back to every take', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  await page.click('#screenshotBtn');
+  await page.click('#screenshotBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  await expect(rows).toHaveCount(2);
+
+  // A query that matches nothing used to be a dead end: the message named the
+  // query and stopped there. Now it carries the way out.
+  await page.fill('#takeSearch', 'no-such-take');
+  await expect(rows).toHaveCount(0);
+  const action = page.locator('#takesEmptyAction');
+  await expect(action).toBeVisible();
+
+  // One click drops the query, lists every row again, and the button goes
+  // away with the dead end it escaped.
+  await action.click();
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('#takeSearch')).toHaveValue('');
+  await expect(action).toBeHidden();
+
+  // The same escape hatch for a filter that hides everything - and the chip
+  // that now describes the restored view carries the pressed state.
+  await page.click('.filter-chip[data-filter="recording"]');
+  await expect(rows).toHaveCount(0);
+  await expect(action).toBeVisible();
+  await action.click();
+  await expect(rows).toHaveCount(2);
+  await expect(page.locator('.filter-chip[data-filter="all"]')).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+});
+
 test('toggles the gallery between newest-first and oldest-first', async ({
   page,
 }) => {
