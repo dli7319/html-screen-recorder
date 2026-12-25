@@ -25,7 +25,17 @@ import { showToast } from './toast';
  */
 export class GalleryView {
   private list: HTMLElement;
+  /** The empty-state box, shown whenever the current view lists nothing. */
   private emptyState: HTMLElement;
+  /** The words inside the empty-state box, swapped per situation. */
+  private emptyMessage: HTMLElement;
+  /**
+   * The empty state's way out, shown only for the "view matches nothing" case:
+   * the takes are all still there behind a filter or a name query, and one
+   * click drops both. A genuinely empty gallery has nothing to go back to (and
+   * its tools strip is hidden anyway), so the button stays away there.
+   */
+  private emptyAction: HTMLButtonElement;
   private count: HTMLElement;
   private downloadAllBtn: HTMLButtonElement;
   private clearBtn: HTMLButtonElement;
@@ -71,6 +81,8 @@ export class GalleryView {
   ) {
     this.list = this.require('#takeList');
     this.emptyState = this.require('#takesEmpty');
+    this.emptyMessage = this.require('#takesEmptyMessage');
+    this.emptyAction = this.require('#takesEmptyAction') as HTMLButtonElement;
     this.count = this.require('#takeCount');
     this.downloadAllBtn = this.require('#downloadAllBtn') as HTMLButtonElement;
     this.clearBtn = this.require('#clearTakesBtn') as HTMLButtonElement;
@@ -99,6 +111,7 @@ export class GalleryView {
 
     this.downloadAllBtn.addEventListener('click', this.onDownloadAll);
     this.clearBtn.addEventListener('click', this.onClear);
+    this.emptyAction.addEventListener('click', this.onShowAll);
     for (const btn of this.filterBtns) {
       btn.addEventListener('click', this.onFilterClick);
     }
@@ -129,6 +142,7 @@ export class GalleryView {
     this.unsubscribe = null;
     this.downloadAllBtn.removeEventListener('click', this.onDownloadAll);
     this.clearBtn.removeEventListener('click', this.onClear);
+    this.emptyAction.removeEventListener('click', this.onShowAll);
     for (const btn of this.filterBtns) {
       btn.removeEventListener('click', this.onFilterClick);
     }
@@ -232,6 +246,24 @@ export class GalleryView {
     const target = e.target as Node | null;
     if (target && this.clearBtn.contains(target)) return;
     this.disarmClear();
+  };
+
+  /**
+   * The empty state's way out: drop the name query and the kind filter so the
+   * whole gallery is listed again.
+   *
+   * "Show all takes" is a pick like the All chip - the user asked for this
+   * view on purpose - so it is stored as the filter of record, unlike the
+   * courtesy widening `reveal()` does. Focus goes to the All chip because the
+   * button that was just pressed disappears with the message: leaving focus
+   * on a detached button would drop a keyboard user back at the document
+   * start, and the chip is the control that now describes the restored view.
+   */
+  private onShowAll = () => {
+    this.clearSearch();
+    this.setFilter('all');
+    setGalleryFilter('all');
+    this.filterBtns.find((b) => b.dataset.filter === 'all')?.focus();
   };
 
   /** Set the list filter from a chip's `data-filter`, then re-render. */
@@ -409,11 +441,16 @@ export class GalleryView {
     // "No takes match this filter" said nothing useful to someone who typed a
     // name and got nothing: an empty search result should name the query that
     // produced it, so the typo (or the wrong gallery) is visible at a glance.
-    this.emptyState.textContent = !hasAny
+    this.emptyMessage.textContent = !hasAny
       ? 'No takes yet. Recordings and screenshots will show up here.'
       : this.query
         ? `No takes match "${this.query}".`
         : 'No takes match this filter.';
+    // The way out of a view that matches nothing: the takes are still in the
+    // gallery behind the filter or query, and one click drops both. With a
+    // genuinely empty gallery there is nothing to widen back to, so the button
+    // stays out of the way.
+    this.emptyAction.classList.toggle('hidden', !hasAny || takes.length > 0);
 
     // The chips, name search and sort toggle are views over takes - with an
     // empty gallery every one of them is a control with nothing behind it, so
