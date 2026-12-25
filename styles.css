@@ -1337,6 +1337,18 @@ kbd {
     text-align: center;
 }
 
+/* The message sits inside the dashed box with no paragraph margins of its
+   own - the box padding is the whole spacing. */
+.takes-empty-msg {
+    margin: 0;
+}
+
+/* The way out of a view that matches nothing. Centred under the message by
+   the box's text-align; the margin is just the breath between the two. */
+.takes-empty-action {
+    margin-top: 12px;
+}
+
 /* The retention line under the gallery: "cached on-device for 30 days". It is
    deliberately small - a standing fact, not a call to action - but it stays on
    --ink-muted (~6:1 dark, ~7:1 light) rather than --ink-disabled, matching the

@@ -334,9 +334,22 @@
 
         <div id="takeList"></div>
 
-        <p id="takesEmpty" class="takes-empty">
-          No takes yet. Recordings and screenshots will show up here.
-        </p>
+        <!--
+          The empty state, in both of its shapes: a gallery with nothing in it
+          yet, and a view (filter, name search) that matches nothing. The second
+          is a dead end without the way out button - the rows are all still
+          there, just not through the current filter or query, and "Show all
+          takes" drops both in one click. Hidden while rows are showing.
+        -->
+        <div id="takesEmpty" class="takes-empty">
+          <p id="takesEmptyMessage" class="takes-empty-msg">
+            No takes yet. Recordings and screenshots will show up here.
+          </p>
+          <button id="takesEmptyAction" type="button"
+            class="btn btn--outline btn--sm takes-empty-action hidden">
+            Show all takes
+          </button>
+        </div>
 
         <!--
           The retention promise for the cache behind this gallery. Small and
