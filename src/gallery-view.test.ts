@@ -856,7 +856,69 @@ describe('GalleryView expiry tone', () => {
     expect(actions.querySelector('[data-expires-at]')).toBeTruthy();
     expect(
       [...actions.querySelectorAll('button')].map((b) => b.textContent.trim())
-    ).toEqual(['Download', 'Remove']);
+    ).toEqual(['Keep', 'Download', 'Remove']);
+  });
+});
+
+describe('GalleryView keeping takes', () => {
+  function addTake(over: { createdAt?: number } = {}) {
+    return store.add({
+      kind: 'recording',
+      blob: new Blob(['a']),
+      filename: 'one.webm',
+      formatName: 'VP9',
+      ...over,
+    });
+  }
+
+  const keepBtn = () =>
+    $('takeList').querySelector('.take-keep') as HTMLButtonElement;
+  const expiryLabel = () =>
+    $('takeList').querySelector('.take-expiry') as HTMLElement;
+
+  it('says Kept instead of counting down for a kept take', () => {
+    render();
+    const take = addTake({
+      createdAt: Date.now() - 25 * 24 * 60 * 60 * 1000,
+    });
+    store.setPinned(take.id, true);
+
+    // A kept take has no countdown left to show - and none to re-time, so
+    // the minute tick must leave this label alone.
+    expect(expiryLabel().textContent).toBe('Kept');
+    expect(expiryLabel().hasAttribute('data-expires-at')).toBe(false);
+    expect(keepBtn().textContent).toBe('Kept');
+    expect(keepBtn().getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('flips a take between kept and counting down from its row button', () => {
+    render();
+    addTake();
+
+    keepBtn().click();
+
+    expect(keepBtn().getAttribute('aria-pressed')).toBe('true');
+    expect(store.list()[0].pinned).toBe(true);
+    expect($('takeList').textContent).toContain('Kept');
+
+    keepBtn().click();
+
+    expect(keepBtn().getAttribute('aria-pressed')).toBe('false');
+    expect(store.list()[0].pinned).toBe(false);
+    expect($('takeList').textContent).toContain('Expires in 30 days');
+  });
+
+  it('names the toggle after what it does, inside the label it shows', () => {
+    // WCAG 2.5.3: the accessible name must contain the visible label text in
+    // either state - the same discipline as the sort toggle (see
+    // syncViewControls).
+    render();
+    const take = addTake();
+
+    expect(keepBtn().getAttribute('aria-label')).toContain('Keep');
+
+    store.setPinned(take.id, true);
+    expect(keepBtn().getAttribute('aria-label')).toContain('Kept');
   });
 });
 

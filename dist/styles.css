@@ -1380,6 +1380,16 @@ kbd {
     color: var(--danger);
 }
 
+/* The Keep toggle beside the countdown it governs. Pressed ("Kept") it takes
+   the theme's accent container - the same "this is the current choice" wash the
+   filter chips use - so a held take reads as held on both schemes while an
+   untouched Keep stays an ordinary outline pill. */
+.take-keep[aria-pressed='true'] {
+    background: var(--accent-container);
+    border-color: transparent;
+    color: var(--accent-ink);
+}
+
 /* Row surface: a hover/focus wash so the eye can track across a wide row and the
    row reads as one interactive item (it holds a clickable thumbnail). */
 .take-row {

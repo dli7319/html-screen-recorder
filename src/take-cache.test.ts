@@ -150,6 +150,38 @@ describe('TakeCache retention', () => {
     expect((await rawRows()).map((r) => r.id)).toEqual(['fresh']);
   });
 
+  it('gives back a kept take at any age while sweeping its neighbour', async () => {
+    // "Kept" is the user asking for exactly the archive the window exists to
+    // avoid by default: a pinned row is not stale at any age, while the
+    // un-kept one beside it ages out as usual.
+    const cache = new TakeCache();
+    await cache.put(
+      record({ id: 'kept', createdAt: Date.now() - 90 * DAY_MS, pinned: true })
+    );
+    await cache.put(
+      record({ id: 'gone', createdAt: Date.now() - 31 * DAY_MS })
+    );
+
+    expect((await cache.load()).map((r) => r.id)).toEqual(['kept']);
+    expect((await rawRows()).map((r) => r.id)).toEqual(['kept']);
+  });
+
+  it('sweeps a take whose keep was taken back', async () => {
+    // Un-keeping is written through precisely so a stale `pinned` in a cached
+    // row cannot resurrect a take the user let go of: once the mark is off,
+    // the window applies again from the original capture time.
+    const cache = new TakeCache();
+    await cache.put(
+      record({ id: 'kept', createdAt: Date.now() - 31 * DAY_MS, pinned: true })
+    );
+    await cache.put(
+      record({ id: 'kept', createdAt: Date.now() - 31 * DAY_MS, pinned: false })
+    );
+
+    expect(await cache.load()).toEqual([]);
+    expect(await rawRows()).toEqual([]);
+  });
+
   it('keeps the retention note in the markup in step with the real TTL', () => {
     // The "cached on-device for 30 days" line under the gallery is prose in
     // dist/index.html, and prose does not break the build when the constant

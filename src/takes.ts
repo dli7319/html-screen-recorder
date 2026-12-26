@@ -47,6 +47,14 @@ export interface Take {
    * land in the cache can never come back wearing it.
    */
   readonly cacheFailed?: boolean;
+  /**
+   * Kept: exempt from the cache's retention window. The 30-day sweep is a
+   * default, not a verdict - this mark is the user's own say-so that a take
+   * outlives it. Persisted like every other fact about the take (it is not
+   * one of the session-only fields stripped by toRecord), because "kept" that
+   * forgets itself on a reload keeps nothing.
+   */
+  readonly pinned?: boolean;
 }
 
 export interface TakeInput {
@@ -204,7 +212,8 @@ export class TakeStore {
    * The take as stored: blob-backed facts only. Both URL fields name memory
    * in this tab and are rebuilt on restore, and `cacheFailed` is the state of
    * THIS session's write - all three are stripped here, the one place that
-   * happens.
+   * happens. `pinned` is a fact about the take itself and rides along: it is
+   * exactly the kind of thing a refresh must remember.
    */
   private static toRecord(take: Take): TakeRecord {
     const {
@@ -292,6 +301,29 @@ export class TakeStore {
     this.writeThrough(updated, false);
     this.emit();
     return applied;
+  }
+
+  /**
+   * Keep a take past the cache's retention window, or hand it back to it.
+   *
+   * A pin is a fact about the take, not about this visit - it is written
+   * through to the cache like a rename, so a kept take keeps surviving the
+   * reloads it is being kept for. Un-keeping writes through just the same: a
+   * stale `pinned` in a cached row would resurrect a take the user already
+   * let go of. Returns false when the take is gone.
+   *
+   * A refused write is a stale-update failure (see writeThrough): the take
+   * survives under its old pin state and only the console is told. Unlike a
+   * refused first write, nothing here can lose a take outright.
+   */
+  setPinned(id: string, pinned: boolean): boolean {
+    const take = this.takes.find((candidate) => candidate.id === id);
+    if (!take) return false;
+    const updated: Take = { ...take, pinned };
+    this.takes[this.takes.indexOf(take)] = updated;
+    this.writeThrough(updated, false);
+    this.emit();
+    return true;
   }
 
   /**
