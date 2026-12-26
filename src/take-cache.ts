@@ -4,7 +4,8 @@
  * Takes used to live in memory only, so reloading the page threw away every
  * recording and screenshot still sitting in "Takes" - exactly the moment a
  * user most wants the thing they just made. This caches them in IndexedDB and
- * hands them back on the next load, for 30 days.
+ * hands them back on the next load, for 30 days or until the user keeps one
+ * (see `pinned` on a take - a kept take is not swept at all).
  *
  * IndexedDB rather than localStorage because a take is a blob: a 30-second
  * recording is megabytes, and localStorage is a synchronous string store with
@@ -97,11 +98,13 @@ export class TakeCache implements TakePersistence {
   }
 
   /**
-   * Every take still within the TTL, newest first.
+   * Every take still within the TTL (or kept past it), newest first.
    *
    * Expired rows are deleted here rather than by a timer: the cache is only
    * read on load, so this is the one moment stale rows would be seen, and a
-   * sweep costs nothing extra alongside the read that already happened.
+   * sweep costs nothing extra alongside the read that already happened. A
+   * pinned take is not stale at any age - keeping one is the user asking for
+   * exactly the archive the window exists to avoid by default.
    */
   async load(): Promise<TakeRecord[]> {
     const db = await this.database();
@@ -121,5 +124,5 @@ export class TakeCache implements TakePersistence {
 }
 
 function recordExpired(record: TakeRecord, cutoff: number): boolean {
-  return record.createdAt < cutoff;
+  return record.createdAt < cutoff && !record.pinned;
 }

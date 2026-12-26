@@ -893,6 +893,72 @@ describe('TakeStore.rename', () => {
   });
 });
 
+describe('TakeStore.setPinned', () => {
+  it('writes the keep through to the cache with the take', () => {
+    const cache = new FakeCache();
+    const store = new TakeStore(cache);
+    const added = store.add(take());
+
+    expect(store.setPinned(added.id, true)).toBe(true);
+
+    expect(store.list()[0].pinned).toBe(true);
+    expect(cache.records.get(added.id)?.pinned).toBe(true);
+  });
+
+  it('takes the keep back and writes that through too', () => {
+    const cache = new FakeCache();
+    const store = new TakeStore(cache);
+    const added = store.add(take());
+    store.setPinned(added.id, true);
+
+    expect(store.setPinned(added.id, false)).toBe(true);
+
+    // A stale `pinned` in the cached row would resurrect a take the user
+    // already let go of, so the un-keep must land in storage as well.
+    expect(store.list()[0].pinned).toBe(false);
+    expect(cache.records.get(added.id)?.pinned).toBe(false);
+  });
+
+  it('tells listeners, so the row can flip its label', () => {
+    const store = new TakeStore();
+    const added = store.add(take());
+    const seen = vi.fn();
+    store.onChange(seen);
+
+    store.setPinned(added.id, true);
+
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports nothing to do when the take is gone', () => {
+    const store = new TakeStore();
+
+    expect(store.setPinned('nope', true)).toBe(false);
+  });
+
+  it('keeps the take listed when the cache refuses the write', async () => {
+    // The pin is a stale-update write (see writeThrough): its failure leaves
+    // the cached row wearing the old pin state, not the take lost - so the
+    // "won't survive a reload" mark, which is for failures that can lose a
+    // take outright, must not be spent on it.
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const cache = new FakeCache();
+    cache.put.mockImplementation(async (record: TakeRecord) => {
+      if (record.pinned) throw new Error('quota');
+      cache.records.set(record.id, record);
+    });
+    const store = new TakeStore(cache);
+    const added = store.add(take());
+
+    store.setPinned(added.id, true);
+
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(store.list()[0].pinned).toBe(true);
+    expect(store.list()[0].cacheFailed).toBeFalsy();
+    warn.mockRestore();
+  });
+});
+
 describe('TakeStore remove/clear/reinsert (undo)', () => {
   it('remove hands back the removed record so it can be undone', () => {
     const store = new TakeStore();

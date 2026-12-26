@@ -37,6 +37,7 @@
 @source inline('text-sm font-medium text-gray-900 dark:text-gray-100 truncate');
 @source inline('text-xs text-gray-500 dark:text-gray-400');
 @source inline('text-xs shrink-0 take-expiry');
+@source inline('take-keep btn btn--outline btn--sm shrink-0');
 @source inline('btn btn--outline btn--sm shrink-0');
 @source inline('btn btn--outline btn--danger btn--sm shrink-0');
 

@@ -559,6 +559,13 @@ export class GalleryView {
       expires.textContent = "Won't survive a reload";
       expires.title = 'The on-device cache would not take this take';
       expires.classList.add('is-urgent');
+    } else if (take.pinned) {
+      // A kept take has no countdown to show - it outlives the window by the
+      // user's own say-so - and no countdown machinery to re-time, so like
+      // the cache-failure warning it carries no data-expires-at and the
+      // minute tick leaves it alone.
+      expires.textContent = 'Kept';
+      expires.title = 'Kept past the 30-day cache window';
     } else {
       expires.dataset.expiresAt = String(take.createdAt + TAKE_TTL_MS);
       const remaining = take.createdAt + TAKE_TTL_MS - Date.now();
@@ -575,6 +582,28 @@ export class GalleryView {
     download.title = `Download ${take.filename}`;
     download.addEventListener('click', () => {
       downloadBlob(take.blob, take.filename);
+    });
+
+    // Keep: hold the take past the cache's 30-day window, or let it go back to
+    // counting down. Parked next to the very countdown it governs so the
+    // trade is visible in one place. A toggle: the label names the state it
+    // is in (aria-pressed carries the same to assistive tech), and both the
+    // label and the accessible name are rewritten from the same string so the
+    // name can never stop containing the visible text (WCAG 2.5.3) - the same
+    // discipline as the sort toggle.
+    const keep = document.createElement('button');
+    keep.type = 'button';
+    keep.className = 'take-keep btn btn--outline btn--sm shrink-0';
+    keep.setAttribute('aria-pressed', String(Boolean(take.pinned)));
+    const keepLabel = take.pinned ? 'Kept' : 'Keep';
+    const keepName = take.pinned
+      ? `Kept: let ${take.filename} expire with the 30-day window`
+      : `Keep ${take.filename} past the 30-day window`;
+    keep.textContent = keepLabel;
+    keep.setAttribute('aria-label', keepName);
+    keep.title = keepName;
+    keep.addEventListener('click', () => {
+      this.store.setPinned(take.id, !take.pinned);
     });
 
     const remove = document.createElement('button');
@@ -605,11 +634,11 @@ export class GalleryView {
       });
     });
 
-    // Expiry + the two actions ride together so they can drop below the name on
+    // Expiry + the actions ride together so they can drop below the name on
     // a narrow row instead of squeezing it (see the narrow-viewport rules).
     const actions = document.createElement('div');
     actions.className = 'take-actions';
-    actions.append(expires, download, remove);
+    actions.append(expires, keep, download, remove);
 
     row.append(icon, detail, actions);
     return row;
