@@ -473,8 +473,48 @@ export class GalleryView {
     this.refreshChipCounts(hasAny);
 
     // Rebuild wholesale. The lists are small and this is far harder to get out
-    // of sync than incremental patching.
+    // of sync than incremental patching. Every rebuild throws away the row
+    // elements a keyboard user may be standing on - a Keep flip, a thumbnail
+    // landing - so the focus is snapped up first and put back on the same
+    // control of the rebuilt row below (see rowFocus/restoreRowFocus). Without
+    // that, one store change drops the keyboard at the document body and the
+    // next Tab starts over from the top of the page.
+    const focus = this.rowFocus();
     this.list.replaceChildren(...takes.map((take) => this.renderTake(take)));
+    this.restoreRowFocus(focus);
+  }
+
+  /**
+   * Which row control the keyboard is on right now, as facts that outlive the
+   * element: the take's id and the button's position in its row. Recorded just
+   * before a rebuild, because the rebuild replaces every row element and the
+   * focused one goes with them. Returns null when the focus is not on a row
+   * button - it belongs to someone else and must not be touched.
+   */
+  private rowFocus(): { takeId: string; button: number } | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return null;
+    const row = active.closest<HTMLElement>('[data-take-id]');
+    if (!row || !this.list.contains(row)) return null;
+    const buttons = [...row.querySelectorAll('button')];
+    const button = buttons.indexOf(active as HTMLButtonElement);
+    if (button < 0) return null;
+    return { takeId: row.dataset.takeId ?? '', button };
+  }
+
+  /**
+   * Put the keyboard back on the control it was on before the rebuild, now
+   * that the rows are new elements. The row may be gone (it was just removed)
+   * or its buttons renumbered, in which case there is nothing honest to
+   * restore to and the focus is left alone. `preventScroll`: the row is where
+   * it was, so restoring focus must not shove the page under the reader.
+   */
+  private restoreRowFocus(focus: { takeId: string; button: number } | null) {
+    if (!focus) return;
+    const row = this.rowFor(focus.takeId);
+    const control =
+      row?.querySelectorAll<HTMLButtonElement>('button')[focus.button];
+    control?.focus({ preventScroll: true });
   }
 
   private renderTake(take: Take): HTMLElement {
