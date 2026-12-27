@@ -922,6 +922,80 @@ describe('GalleryView keeping takes', () => {
   });
 });
 
+describe('GalleryView focus across rebuilds', () => {
+  function addTake(name = 'one.webm') {
+    return store.add({
+      kind: 'recording',
+      blob: new Blob(['a']),
+      filename: name,
+      formatName: 'VP9',
+    });
+  }
+
+  /** Every button on a take's row, in tab order. */
+  const rowButtons = (id: string) => [
+    ...(
+      $('takeList').querySelector(`[data-take-id="${id}"]`) as HTMLElement
+    ).querySelectorAll('button'),
+  ];
+  const buttonNamed = (id: string, label: string) =>
+    rowButtons(id).find(
+      (b) => b.textContent.trim() === label
+    ) as HTMLButtonElement;
+
+  it('keeps keyboard focus on the Keep toggle when the flip rebuilds the row', () => {
+    render();
+    const take = addTake();
+    const before = buttonNamed(take.id, 'Keep');
+    before.focus();
+    before.click();
+
+    // The flip is a store change, and every store change rebuilds the rows -
+    // so the button the user is standing on becomes a NEW element. Focus must
+    // follow it, not drop to the document body and strand the keyboard at the
+    // top of the page.
+    const after = buttonNamed(take.id, 'Kept');
+    expect(after).not.toBe(before);
+    expect(document.activeElement).toBe(after);
+    expect(after.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('holds focus on a row control when a thumbnail lands mid-read', () => {
+    // Thumbnails extract asynchronously and land as a store change, so the
+    // rebuild can land while someone is tabbing the rows. The row must keep
+    // the keyboard exactly where it was.
+    render();
+    const focused = addTake('one.webm');
+    const other = addTake('two.webm');
+    buttonNamed(focused.id, 'Download').focus();
+
+    store.setThumbnail(other.id, new Blob(['png']));
+
+    expect(document.activeElement).toBe(buttonNamed(focused.id, 'Download'));
+  });
+
+  it('leaves focus outside the gallery exactly where it was', () => {
+    render();
+    const take = addTake();
+    $('takeSearch').focus();
+
+    store.setThumbnail(take.id, new Blob(['png']));
+    store.setPinned(take.id, true);
+
+    expect(document.activeElement).toBe($('takeSearch'));
+  });
+
+  it('never grabs focus that nothing had', () => {
+    render();
+    const take = addTake();
+
+    store.setPinned(take.id, true);
+    store.setThumbnail(take.id, new Blob(['png']));
+
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
 describe('GalleryView with a take the cache refused', () => {
   /** A cache that refuses every write, like a full quota or a blocked window. */
   function refusingCache(): TakePersistence {
