@@ -1142,6 +1142,188 @@ test('says when a take cannot be cached instead of promising it survives', async
   await expect(page.locator('#takeList [data-take-id]')).toHaveCount(0);
 });
 
+/** One cached take as the on-device store holds it, or null once it is swept. */
+function cachedTake(
+  page: Page,
+  id: string
+): Promise<{ pinned?: boolean } | null> {
+  return page.evaluate(
+    (takeId: string) =>
+      new Promise<{ pinned?: boolean } | null>((resolve, reject) => {
+        const open = indexedDB.open('html-screen-recorder');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('takes', 'readonly');
+          const get = tx.objectStore('takes').get(takeId);
+          get.onsuccess = () => {
+            const record =
+              (get.result as { pinned?: boolean } | undefined) ?? null;
+            db.close();
+            resolve(record);
+          };
+          get.onerror = () => {
+            db.close();
+            reject(get.error);
+          };
+        };
+      }),
+    id
+  );
+}
+
+/**
+ * Age every cached take by rewriting its `createdAt` in IndexedDB.
+ *
+ * The retention sweep keys on exactly that field, so this is how the e2e
+ * crosses the 30-day window without waiting for one - and it ages the rows
+ * through the same storage the app reads, not a test-only back door.
+ */
+function ageCachedTakes(page: Page, ageMs: number): Promise<void> {
+  return page.evaluate(
+    (age: number) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('html-screen-recorder');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('takes', 'readwrite');
+          const store = tx.objectStore('takes');
+          const all = store.getAll();
+          all.onsuccess = () => {
+            for (const record of all.result as Array<{ id: string }>) {
+              store.put({ ...record, createdAt: Date.now() - age });
+            }
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
+    ageMs
+  );
+}
+
+/**
+ * Capture `count` stills and return their row ids in gallery order
+ * (newest first), as `rowIds` would report them once the list settles.
+ */
+async function captureStills(page: Page, count: number): Promise<string[]> {
+  await page.click('#shareBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  const created: string[] = [];
+  for (let i = 0; i < count; i++) {
+    // A beat between captures keeps their timestamps - and so the sort - apart.
+    await page.waitForTimeout(25);
+    await page.click('#screenshotBtn');
+    await expect(rows).toHaveCount(created.length + 1);
+    const id = (await rowIds(page)).find(
+      (x) => x !== null && !created.includes(x)
+    );
+    expect(id).toBeTruthy();
+    created.push(id as string);
+  }
+  return [...created].reverse();
+}
+
+test('keeping a take is written through: it is still Kept after a reload', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+  const shown = await captureStills(page, 2);
+  const rows = page.locator('#takeList [data-take-id]');
+
+  // A fresh take counts down to the cache's 30-day sweep...
+  const target = rows.first();
+  await expect(target.locator('.take-keep')).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  );
+  await expect(target.locator('.take-keep')).toHaveText('Keep');
+  await expect(target.locator('.take-expiry')).toHaveText(
+    /^Expires in \d+ days?$/
+  );
+
+  // ...until the user keeps it, which flips the very countdown it governs.
+  await target.locator('.take-keep').click();
+  await expect(target.locator('.take-keep')).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(target.locator('.take-keep')).toHaveText('Kept');
+  await expect(target.locator('.take-expiry')).toHaveText('Kept');
+
+  // Keeping is a fact about the take, not this visit - proven against the
+  // cache itself, not just the label, before the reload can race the write.
+  await expect
+    .poll(async () => (await cachedTake(page, shown[0]))?.pinned)
+    .toBe(true);
+  await page.reload();
+  await expect(rows).toHaveCount(2);
+  expect(await rowIds(page)).toEqual(shown);
+  await expect(rows.first().locator('.take-keep')).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(rows.first().locator('.take-expiry')).toHaveText('Kept');
+  // The neighbour was never kept: still counting down.
+  await expect(rows.nth(1).locator('.take-keep')).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  );
+  await expect(rows.nth(1).locator('.take-expiry')).toHaveText(
+    /^Expires in \d+ days?$/
+  );
+
+  // Un-keeping hands the take back to the window - and writes through too, so
+  // a stale flag in the cache cannot resurrect a keep the user took back.
+  await rows.first().locator('.take-keep').click();
+  await expect(rows.first().locator('.take-keep')).toHaveAttribute(
+    'aria-pressed',
+    'false'
+  );
+  await expect(rows.first().locator('.take-expiry')).toHaveText(
+    /^Expires in \d+ days?$/
+  );
+  await expect
+    .poll(async () => (await cachedTake(page, shown[0]))?.pinned)
+    .toBe(false);
+});
+
+test('the 30-day sweep drops an ageing take but never a kept one', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+  const shown = await captureStills(page, 2);
+  const rows = page.locator('#takeList [data-take-id]');
+
+  // Keep the OLDER of the two, so the survivor is not merely "the row on top".
+  await rows.nth(1).locator('.take-keep').click();
+  await expect(rows.nth(1).locator('.take-expiry')).toHaveText('Kept');
+  await expect
+    .poll(async () => (await cachedTake(page, shown[1]))?.pinned)
+    .toBe(true);
+
+  // Cross the whole retention window between one load and the next.
+  await ageCachedTakes(page, 31 * 24 * 60 * 60 * 1000);
+  await page.reload();
+
+  // The ageing neighbour is swept - out of the gallery AND the store - while
+  // the kept take, older still, is exactly what the keep was for.
+  await expect(rows).toHaveCount(1);
+  expect(await rowIds(page)).toEqual([shown[1]]);
+  await expect(rows.first().locator('.take-keep')).toHaveText('Kept');
+  await expect(rows.first().locator('.take-expiry')).toHaveText('Kept');
+  expect(await cachedTake(page, shown[0])).toBeNull();
+});
+
 test('undo after removing from the preview dialog is reachable by keyboard', async ({
   page,
 }) => {
