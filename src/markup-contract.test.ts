@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { RECORD_LABEL } from './ui-manager';
 
 const ROOT = process.cwd();
 const html = readFileSync(join(ROOT, 'dist', 'index.html'), 'utf8');
@@ -260,6 +261,28 @@ describe('markup contract', () => {
       offenders,
       'an aria-label that drops the visible label hides it from screen readers'
     ).toEqual([]);
+  });
+
+  it('ships the Record button with the copy the state machine writes', () => {
+    // The Record button's text is rewritten by the app: "Cancel" while a
+    // countdown runs, the running clock while a take records, and
+    // RECORD_LABEL everywhere a recording can be started. The shipped markup
+    // used to open the session reading "Record" - the one write that disagreed
+    // with ui-manager.ts - so the primary control renamed itself from "Record"
+    // to "Start Recording" the moment the first take stopped. The initial copy
+    // must already be the canonical copy, pinned here to the exact strings
+    // ui-manager.ts writes (label and tooltip), so markup and state machine
+    // can never drift apart again.
+    const label = /id="recordBtnText">([^<]*)</.exec(html)?.[1] ?? '';
+    expect(
+      label,
+      'the Record button must ship the label the state machine restores'
+    ).toBe(RECORD_LABEL);
+    const buttonTag = /<button id="recordBtn"[^>]*>/.exec(html)?.[0] ?? '';
+    expect(
+      buttonTag,
+      'the Record button must ship the tooltip the countdown restores'
+    ).toContain(`title="${RECORD_LABEL} (R)"`);
   });
 
   it('keeps the preview chrome readable over bright media', () => {

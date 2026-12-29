@@ -2,6 +2,18 @@ import { trapFocus } from './focus-trap';
 import { countdownRunning } from './countdown';
 
 /**
+ * The Record button's idle label: what it reads wherever a click starts a
+ * recording. One string for every write - the countdown's "Cancel" hands it
+ * back on the way out, and a stop resets to it - and for the shipped markup.
+ *
+ * The markup used to open the session reading "Record" while every state-
+ * machine write said "Start Recording", so the primary control renamed itself
+ * the moment the first take stopped. markup-contract.test.ts pins
+ * dist/index.html to this exact string, so the two can never drift again.
+ */
+export const RECORD_LABEL = 'Start Recording';
+
+/**
  * The transport and status surface: the preview, the share/record/stop/pause
  * controls, and the status row.
  *
@@ -393,7 +405,7 @@ export class UIManager {
       this.pauseBtn.disabled = true;
       if (this.cropCheckbox.checked)
         this.cropBox.classList.remove('is-recording');
-      this.recordBtnText.textContent = 'Start Recording';
+      this.recordBtnText.textContent = RECORD_LABEL;
       if (icon) icon.style.display = 'inline-block';
 
       this.recordBtn.disabled = !this.sharingActive;
@@ -422,13 +434,13 @@ export class UIManager {
       this.recordBtn.title = 'Cancel the countdown (Esc)';
     } else {
       this.countdownNumber.textContent = '';
-      this.recordBtn.title = 'Start Recording (R)';
+      this.recordBtn.title = `${RECORD_LABEL} (R)`;
       // The "Cancel" label must not outlive the countdown. The button's action
       // is a fresh recording again the moment the countdown is gone - ended or
       // cancelled - and a stale "Cancel" over a Record action sends the next
       // click looking for something to abort. Same label as after a stop, so
       // the button reads the same thing wherever a recording can be started.
-      this.recordBtnText.textContent = 'Start Recording';
+      this.recordBtnText.textContent = RECORD_LABEL;
     }
   }
 
