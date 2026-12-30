@@ -511,12 +511,18 @@ export class TakePreview {
     const list = this.order();
     const idx = list.findIndex((t) => t.id === this.currentId);
     const total = list.length;
-    const multi = total > 1;
+    // The previewed take can leave the view while the dialog is open on it: a
+    // rename whose new name no longer matches the gallery's name search drops
+    // the row behind the dialog. There is then no position to report and no
+    // neighbours in the sequence to page to - a "0 / N" counter and a Next
+    // button that silently goes nowhere are both lies - so the take is
+    // presented as what it now is to this view: a lone take, no paging.
+    const multi = idx >= 0 && total > 1;
     this.counter.textContent = multi ? `${idx + 1} / ${total}` : '';
     this.prevBtn.classList.toggle('hidden', !multi);
     this.nextBtn.classList.toggle('hidden', !multi);
-    this.prevBtn.disabled = idx <= 0;
-    this.nextBtn.disabled = idx >= total - 1;
+    this.prevBtn.disabled = !multi || idx <= 0;
+    this.nextBtn.disabled = !multi || idx >= total - 1;
     this.announceShown(list[idx], idx, total);
   }
 
