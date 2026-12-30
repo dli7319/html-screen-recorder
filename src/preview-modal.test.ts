@@ -760,6 +760,68 @@ describe('TakePreview view order', () => {
     expect($('previewTitle').textContent).toBe('shot-c.png');
   });
 
+  /**
+   * The gallery's name search is part of the view: a rename that no longer
+   * matches it takes the previewed take out of the very sequence the dialog
+   * pages through - while the dialog stays open on it.
+   */
+  const matching = (query: string) => () =>
+    store
+      .list()
+      .filter((t) => t.filename.includes(query))
+      .sort((a, b) => b.createdAt - a.createdAt);
+
+  const renameTo = (typed: string) => {
+    ($('previewRename') as HTMLButtonElement).click();
+    const input = $('previewRenameInput') as HTMLInputElement;
+    input.value = typed;
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  };
+
+  it('presents a lone take when a rename drops it out of the view', () => {
+    setupOrdered(matching('shot'));
+    addTake('screenshot', 'shot-a.png', 300);
+    const shotB = addTake('screenshot', 'shot-b.png', 200);
+    addTake('screenshot', 'shot-c.png', 100);
+
+    preview.open(shotB);
+    expect($('previewCounter').textContent).toBe('2 / 3');
+
+    // The new name is outside the search that produced this view, so the take
+    // has no position in it any more - and no neighbours to page to.
+    renameTo('demo');
+
+    expect($('previewTitle').textContent).toBe('demo.png');
+    // No honest position exists, so none is claimed: a "0 / N" counter and a
+    // Next that silently goes nowhere are both lies.
+    expect($('previewCounter').textContent).toBe('');
+    expect($('previewPrev').classList.contains('hidden')).toBe(true);
+    expect($('previewNext').classList.contains('hidden')).toBe(true);
+    expect(($('previewNext') as HTMLButtonElement).disabled).toBe(true);
+    expect(($('previewPrev') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps counting and paging when a rename stays inside the view', () => {
+    setupOrdered(matching('shot'));
+    const shotB = addTake('screenshot', 'shot-b.png', 200);
+    addTake('screenshot', 'shot-c.png', 100);
+
+    preview.open(shotB);
+    renameTo('shot-z');
+
+    expect($('previewTitle').textContent).toBe('shot-z.png');
+    expect($('previewCounter').textContent).toBe('1 / 2');
+    ($('previewNext') as HTMLButtonElement).click();
+    expect($('previewTitle').textContent).toBe('shot-c.png');
+    expect($('previewCounter').textContent).toBe('2 / 2');
+  });
+
   it('steps in the view order, not the store order', () => {
     // The store is newest-first; the view sorts the other way.
     setupOrdered(() => [...store.list()].reverse());
