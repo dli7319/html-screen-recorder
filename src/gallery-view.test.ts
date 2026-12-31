@@ -186,6 +186,33 @@ describe('GalleryView with takes', () => {
     expect($('takeCount').textContent).toBe('2 · 4 B');
   });
 
+  it('counts a narrowed view as a share of the gallery, never as its total', () => {
+    render();
+    store.add({
+      kind: 'recording',
+      blob: new Blob(['a']),
+      filename: 'one.webm',
+      formatName: 'VP9',
+    });
+    store.add({
+      kind: 'screenshot',
+      blob: new Blob(['bcd']),
+      filename: 'two.png',
+      formatName: 'PNG',
+    });
+
+    // Whole gallery: the plain count. The "of N" only appears when a filter
+    // or a name search makes the count stop describing the gallery.
+    expect($('takeCount').textContent).toBe('2 · 4 B');
+
+    document
+      .querySelector<HTMLButtonElement>(
+        '.filter-chip[data-filter="screenshot"]'
+      )
+      ?.click();
+    expect($('takeCount').textContent).toBe('1 of 2 · 3 B');
+  });
+
   it('shows a recording with its length but a screenshot with only size', () => {
     render();
     store.add({
@@ -1511,6 +1538,10 @@ describe('GalleryView search', () => {
     expect(rows().length).toBe(1);
     expect(rows()[0].textContent).toContain('two.webm');
 
+    // A query on top of a filter narrows further, and the count keeps naming
+    // the whole gallery behind it.
+    expect($('takeCount').textContent).toBe('1 of 3 · 8 B');
+
     // The chip counts keep describing the whole gallery, query or not.
     expect(
       document.querySelector(
@@ -1525,7 +1556,9 @@ describe('GalleryView search', () => {
     add('screenshot', 'two.png');
 
     type('two');
-    expect($('takeCount').textContent).toBe('1 · 7 B');
+    // Narrowed by the query, so the count is a share of the gallery - "1 of
+    // 2" cannot be misread as a gallery of one.
+    expect($('takeCount').textContent).toBe('1 of 2 · 7 B');
 
     type('zzz');
     expect(rows().length).toBe(0);
