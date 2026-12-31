@@ -466,8 +466,19 @@ export class GalleryView {
     // than what happens to be filtered in.
     this.downloadAllBtn.disabled = !hasAny;
     this.clearBtn.disabled = !hasAny;
+    // The count describes the rows on screen, but it sits next to the "Takes"
+    // heading where it reads as the gallery's total - and a filtered or
+    // searched view made it lie: "1 · 7 B" over a gallery of twelve. Once the
+    // view is narrowed it counts as "1 of 12", so the line can never be
+    // mistaken for the size of the gallery the heading names. An unfiltered
+    // view is the whole gallery and keeps the plain form; the size is still
+    // what the listed rows weigh, which "of N" leaves unambiguous.
+    const narrowed = this.filter !== 'all' || this.query !== '';
+    const total = this.store.count();
     this.count.textContent = takes.length
-      ? `${takes.length} · ${formatBytes(takes.reduce((n, t) => n + t.size, 0))}`
+      ? `${takes.length}${narrowed ? ` of ${total}` : ''} · ${formatBytes(
+          takes.reduce((n, t) => n + t.size, 0)
+        )}`
       : '';
 
     this.refreshChipCounts(hasAny);
