@@ -498,6 +498,72 @@ describe('TakePreview navigation', () => {
     expect($('previewCounter').textContent).toBe('1 / 2');
   });
 
+  it('jumps straight to the ends with the Home and End keys', () => {
+    setup();
+    addRecording();
+    addScreenshot();
+    addScreenshot();
+    preview.open(store.list()[0]);
+
+    const press = (key: string) =>
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true })
+      );
+
+    press('End');
+    expect($('previewCounter').textContent).toBe('3 / 3');
+    expect($('previewTitle').textContent).toBe(store.list()[2].filename);
+
+    press('Home');
+    expect($('previewCounter').textContent).toBe('1 / 3');
+    expect($('previewTitle').textContent).toBe(store.list()[0].filename);
+  });
+
+  it('pressing End on the last take leaves the take alone', () => {
+    // Re-opening the same take would tear down and rebuild its media - a clip
+    // under the user's hands would restart from the top on every End.
+    setup();
+    addRecording();
+    addScreenshot();
+    preview.open(store.list()[1]); // clip.webm sits at the end of the view
+    const video = media().querySelector('video');
+
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'End', bubbles: true })
+    );
+
+    expect(media().querySelector('video')).toBe(video);
+    expect($('previewCounter').textContent).toBe('2 / 2');
+    expect($('previewTitle').textContent).toBe('clip.webm');
+  });
+
+  it('leaves Home and End to the player while it has focus', () => {
+    // The player's own use for them is seeking to the clip's first and last
+    // frame; paging the gallery away on those presses would break it - the
+    // same rule the arrows follow.
+    setup();
+    addRecording();
+    addScreenshot();
+    preview.open(store.list()[1]);
+    const video = media().querySelector('video') as HTMLVideoElement;
+
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      video.dispatchEvent(event);
+      return event;
+    };
+
+    expect(press('Home').defaultPrevented).toBe(false);
+    expect(press('End').defaultPrevented).toBe(false);
+    // Neither press moved the dialog: the clip is still the open take.
+    expect($('previewCounter').textContent).toBe('2 / 2');
+    expect($('previewTitle').textContent).toBe('clip.webm');
+  });
+
   it('leaves the arrow keys to the player while it has focus', () => {
     // The player's own use for the arrows is seeking; navigating away from a
     // clip mid-seek made the preview unwatchable from the keyboard.

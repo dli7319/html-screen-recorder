@@ -508,6 +508,49 @@ test('the preview walks the filtered view and stays put when the view has one ta
   await expect(page.locator('#previewModal')).toBeVisible();
 });
 
+test('Home and End jump straight to the ends of the preview list', async ({
+  page,
+}) => {
+  await stubDisplayMedia(page);
+  await page.goto('/');
+
+  await page.click('#shareBtn');
+  const rows = page.locator('#takeList [data-take-id]');
+  for (let i = 0; i < 3; i++) {
+    await page.waitForTimeout(25);
+    await page.click('#screenshotBtn');
+    await expect(rows).toHaveCount(i + 1);
+  }
+
+  // Open the newest row - position 1 of 3 - and jump with the keys.
+  await rows.first().locator('.take-thumb').click();
+  await expect(page.locator('#previewModal')).toBeVisible();
+  const counter = page.locator('#previewCounter');
+  const title = page.locator('#previewTitle');
+  await expect(counter).toHaveText('1 / 3');
+  const firstName = await title.textContent();
+
+  await page.keyboard.press('End');
+  await expect(counter).toHaveText('3 / 3');
+  const lastName = await title.textContent();
+  expect(lastName).not.toBe(firstName);
+
+  // End on the last take is a no-op, not a wrap back to the start.
+  await page.keyboard.press('End');
+  await expect(counter).toHaveText('3 / 3');
+  await expect(title).toHaveText(lastName ?? '');
+
+  await page.keyboard.press('Home');
+  await expect(counter).toHaveText('1 / 3');
+  await expect(title).toHaveText(firstName ?? '');
+
+  // The rows are still in the order they were made - the jumps page through
+  // the view, they do not reorder it.
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#previewModal')).toBeHidden();
+  await expect(rows).toHaveCount(3);
+});
+
 /** Arm a 3-second countdown through the settings drawer. */
 async function armCountdown(page: Page): Promise<void> {
   await page.click('#openSettings');
