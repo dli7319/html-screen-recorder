@@ -314,6 +314,15 @@ export class TakePreview {
       if (this.isPlayerTarget(e.target)) return;
       e.preventDefault();
       this.openRelative(e.key === 'ArrowLeft' ? -1 : 1);
+    } else if (e.key === 'Home' || e.key === 'End') {
+      // The clip's player owns these too: focused, Home seeks to the clip's
+      // first frame and End to its last (verified in Chrome). Everywhere else
+      // they are the paging pair's bookends - straight to the first or last
+      // take of the view - which is what stepping to an end by hand would
+      // otherwise take a dozen presses to reach.
+      if (this.isPlayerTarget(e.target)) return;
+      e.preventDefault();
+      this.openEdge(e.key === 'Home' ? 'first' : 'last');
     }
   };
 
@@ -498,6 +507,23 @@ export class TakePreview {
     if (idx < 0 || !target) return;
     // Keep the original opener so close() still returns focus where it came
     // from, even after stepping through several takes.
+    this.open(target, this.opener ?? undefined);
+  }
+
+  /**
+   * Jump straight to the first or last take of the gallery's view - the
+   * bookends of what openRelative() pages through. A take already at that end
+   * stays exactly as it is: re-opening it would tear down and rebuild its
+   * media, restarting a clip the user is watching for no reason they asked
+   * for. Same for a take the view no longer lists (idx < 0) - there is no
+   * honest end to jump to from outside the sequence.
+   */
+  private openEdge(edge: 'first' | 'last') {
+    const list = this.order();
+    const idx = list.findIndex((t) => t.id === this.currentId);
+    if (idx < 0) return;
+    const target = edge === 'first' ? list[0] : list[list.length - 1];
+    if (!target || target.id === this.currentId) return;
     this.open(target, this.opener ?? undefined);
   }
 
